@@ -120,10 +120,16 @@ class FileUpload(BaseModel):
 
 # Authentication functions
 def verify_password(plain_password, hashed_password):
-    return pwd_context.verify(plain_password, hashed_password)
+    # Pre-hash the password to handle bcrypt's 72-byte limit
+    sha256_hash = hashlib.sha256(plain_password.encode()).digest()
+    b64_encoded = base64.b64encode(sha256_hash).decode()
+    return pwd_context.verify(b64_encoded, hashed_password)
 
 def get_password_hash(password):
-    return pwd_context.hash(password)
+    # Pre-hash the password to handle bcrypt's 72-byte limit
+    sha256_hash = hashlib.sha256(password.encode()).digest()
+    b64_encoded = base64.b64encode(sha256_hash).decode()
+    return pwd_context.hash(b64_encoded)
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
