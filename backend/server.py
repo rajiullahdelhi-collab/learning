@@ -174,9 +174,12 @@ async def register(user_data: UserCreate):
     user_dict = user_data.dict()
     del user_dict["password"]
     user_dict["hashed_password"] = hashed_password
-    user_obj = User(**user_dict)
     
-    await db.users.insert_one(user_obj.dict())
+    # Insert the full user dict (including hashed_password) into database
+    await db.users.insert_one(user_dict)
+    
+    # Return user object without hashed_password
+    user_obj = User(**{k: v for k, v in user_dict.items() if k != "hashed_password"})
     return user_obj
 
 @api_router.post("/auth/login", response_model=Token)
