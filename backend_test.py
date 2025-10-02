@@ -53,24 +53,27 @@ def make_request(method, endpoint, headers=None, json_data=None, files=None):
         return None
 
 # Test Data
+import time
+timestamp = str(int(time.time()))
+
 TEST_USERS = {
     "project_manager": {
-        "username": "pm_sarah_jones",
-        "email": "sarah.jones@company.com",
+        "username": f"pm_sarah_{timestamp}",
+        "email": f"sarah.{timestamp}@company.com",
         "full_name": "Sarah Jones",
         "password": "SecurePass123!",
         "role": "project_manager"
     },
     "implementation_engineer": {
-        "username": "eng_mike_wilson",
-        "email": "mike.wilson@company.com", 
+        "username": f"eng_mike_{timestamp}",
+        "email": f"mike.{timestamp}@company.com", 
         "full_name": "Mike Wilson",
         "password": "SecurePass456!",
         "role": "implementation_engineer"
     },
     "client": {
-        "username": "client_acme_corp",
-        "email": "contact@acmecorp.com",
+        "username": f"client_acme_{timestamp}",
+        "email": f"contact.{timestamp}@acmecorp.com",
         "full_name": "ACME Corporation",
         "password": "SecurePass789!",
         "role": "client"
