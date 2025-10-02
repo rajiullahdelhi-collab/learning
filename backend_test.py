@@ -367,6 +367,11 @@ def test_file_upload_system():
     """Test file upload functionality with validation"""
     print("\n=== Testing File Upload System ===")
     
+    # Skip if no users are logged in
+    if not USER_TOKENS:
+        log_test("File Upload System", "ERROR", "No authenticated users available for file upload testing")
+        return
+    
     # Create test files
     test_files = {
         "valid_pdf": ("test_document.pdf", b"PDF content", "application/pdf"),
