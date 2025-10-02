@@ -429,6 +429,11 @@ def test_dashboard_statistics():
     """Test dashboard statistics API for different roles"""
     print("\n=== Testing Dashboard Statistics ===")
     
+    # Skip if no users are logged in
+    if not USER_TOKENS:
+        log_test("Dashboard Statistics", "ERROR", "No authenticated users available for dashboard testing")
+        return
+    
     for role in USER_TOKENS:
         headers = {"Authorization": USER_TOKENS[role]}
         response = make_request("GET", "/dashboard/stats", headers=headers)
