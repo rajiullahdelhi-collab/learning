@@ -283,7 +283,8 @@ metadata:
 test_plan:
   current_focus:
     - "File Upload System"
-  stuck_tasks: []
+  stuck_tasks: 
+    - "File Upload System"
   test_all: false
   test_priority: "high_first"
 
