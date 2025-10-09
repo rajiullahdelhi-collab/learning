@@ -162,17 +162,18 @@ async def register(user_data: UserCreate):
     if existing_user:
         raise HTTPException(status_code=400, detail="Username or email already registered")
     
-    # Create user
+    # Create user with hashed password
     hashed_password = get_password_hash(user_data.password)
     user_dict = user_data.dict()
-    del user_dict["password"]
+    del user_dict["password"]  # Remove plain password
     user_dict["hashed_password"] = hashed_password
     
-    # Insert the full user dict (including hashed_password) into database
+    # Create user object for response (without hashed_password)
+    user_obj = User(**user_dict)
+    
+    # Insert user with hashed password to database
     await db.users.insert_one(user_dict)
     
-    # Return user object without hashed_password
-    user_obj = User(**{k: v for k, v in user_dict.items() if k != "hashed_password"})
     return user_obj
 
 @api_router.post("/auth/login", response_model=Token)
