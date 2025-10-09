@@ -24,19 +24,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "your-secret-key-here")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
-# Use a simpler password context configuration - avoid bcrypt issues
-# pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto", bcrypt__rounds=12)
-# For testing purposes, use a simpler approach
-import hashlib
-
-def verify_password(plain_password, hashed_password):
-    # Simple SHA-256 based verification for testing
-    return hashlib.sha256(plain_password.encode()).hexdigest() == hashed_password
-
-def get_password_hash(password):
-    # Simple SHA-256 based hashing for testing
-    return hashlib.sha256(password.encode()).hexdigest()
-
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer()
 
 # MongoDB connection
