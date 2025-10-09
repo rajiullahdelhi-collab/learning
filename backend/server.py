@@ -22,7 +22,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "your-secret-key-here")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
-# Simple password hashing (avoiding bcrypt issues)
+# Simple password hashing
 def verify_password(plain_password, hashed_password):
     return hashlib.sha256(plain_password.encode()).hexdigest() == hashed_password
 
@@ -46,7 +46,8 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
-# User Models
+# Enhanced Models
+
 class User(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     username: str
@@ -63,6 +64,15 @@ class UserCreate(BaseModel):
     password: str
     role: str
 
+class UserUpdate(BaseModel):
+    email: Optional[str] = None
+    full_name: Optional[str] = None
+    role: Optional[str] = None
+    is_active: Optional[bool] = None
+
+class PasswordChange(BaseModel):
+    new_password: str
+
 class UserLogin(BaseModel):
     username: str
     password: str
@@ -72,25 +82,53 @@ class Token(BaseModel):
     token_type: str
     user: User
 
-# Module Models
+# Sub-Module Model
+class SubModule(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    description: str
+    status: str = "not_started"  # not_started, in_progress, completed, partial
+    assigned_to: Optional[str] = None
+    comments: List[dict] = []
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+# Enhanced Module Model with Sub-modules
 class Module(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     description: str
+    sub_modules: List[SubModule] = []
     created_by: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class ModuleCreate(BaseModel):
     name: str
     description: str
+    sub_modules: Optional[List[dict]] = []
 
-# Project Models
+class SubModuleCreate(BaseModel):
+    name: str
+    description: str
+
+# Comment Model
+class Comment(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    text: str
+    created_by: str
+    created_by_name: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class CommentCreate(BaseModel):
+    text: str
+
+# Enhanced Project Models
 class ProjectSubtask(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
-    status: str  # data_migration, setup, verification, training, live
+    status: str = "not_started"  # not_started, in_progress, completed, partial
     assigned_to: Optional[str] = None
     completed: bool = False
+    comments: List[Comment] = []
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class Project(BaseModel):
@@ -98,10 +136,13 @@ class Project(BaseModel):
     name: str
     description: str
     client_id: str
+    client_name: str = ""
     project_manager_id: str
-    status: str  # implemented, in_progress, on_hold, yet_to_allocate
+    status: str = "yet_to_allocate"  # yet_to_allocate, in_progress, on_hold, implemented
     modules: List[str] = []  # module IDs
     subtasks: List[ProjectSubtask] = []
+    assigned_engineers: List[str] = []  # implementation engineer IDs
+    comments: List[Comment] = []
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class ProjectCreate(BaseModel):
@@ -109,6 +150,10 @@ class ProjectCreate(BaseModel):
     description: str
     client_id: str
     modules: List[str] = []
+    assigned_engineers: List[str] = []
+
+class StatusUpdate(BaseModel):
+    status: str
 
 # File Models
 class FileUpload(BaseModel):
@@ -151,80 +196,140 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     if user is None:
         raise credentials_exception
     
-    # Create user object without hashed_password
     user_data_clean = {k: v for k, v in user.items() if k != "hashed_password"}
     return User(**user_data_clean)
 
 # Authentication endpoints
 @api_router.post("/auth/register", response_model=User)
 async def register(user_data: UserCreate):
-    # Check if user exists
     existing_user = await db.users.find_one({"$or": [{"username": user_data.username}, {"email": user_data.email}]})
     if existing_user:
         raise HTTPException(status_code=400, detail="Username or email already registered")
     
-    # Create user with hashed password
     hashed_password = get_password_hash(user_data.password)
     user_dict = user_data.dict()
-    del user_dict["password"]  # Remove plain password
+    del user_dict["password"]
     user_dict["hashed_password"] = hashed_password
     
-    # Create user object for response (without hashed_password)
     user_obj = User(**user_dict)
-    
-    # Insert user with hashed password to database
     await db.users.insert_one(user_dict)
     
     return user_obj
 
 @api_router.post("/auth/login", response_model=Token)
 async def login(user_data: UserLogin):
-    # Find user in database
     user = await db.users.find_one({"username": user_data.username})
     if not user:
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     
-    # Check if hashed_password exists in user document
     if "hashed_password" not in user:
         raise HTTPException(status_code=500, detail="User account corrupted. Please contact administrator.")
     
-    # Verify password
     if not verify_password(user_data.password, user["hashed_password"]):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     
-    # Create JWT token
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
         data={"sub": user["username"]}, expires_delta=access_token_expires
     )
     
-    # Create user object for response (without hashed_password)
     user_data_clean = {k: v for k, v in user.items() if k != "hashed_password"}
     user_obj = User(**user_data_clean)
     
     return {"access_token": access_token, "token_type": "bearer", "user": user_obj}
 
-# User endpoints
+# User management endpoints (Project Manager only)
 @api_router.get("/users", response_model=List[User])
 async def get_users(current_user: User = Depends(get_current_user)):
-    if current_user.role not in ["project_manager"]:
+    if current_user.role != "project_manager":
         raise HTTPException(status_code=403, detail="Access forbidden")
     
     users = await db.users.find().to_list(1000)
-    return [User(**user) for user in users]
+    return [User(**{k: v for k, v in user.items() if k != "hashed_password"}) for user in users]
+
+@api_router.post("/users", response_model=User)
+async def create_user(user_data: UserCreate, current_user: User = Depends(get_current_user)):
+    if current_user.role != "project_manager":
+        raise HTTPException(status_code=403, detail="Access forbidden")
+    
+    existing_user = await db.users.find_one({"$or": [{"username": user_data.username}, {"email": user_data.email}]})
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Username or email already exists")
+    
+    hashed_password = get_password_hash(user_data.password)
+    user_dict = user_data.dict()
+    del user_dict["password"]
+    user_dict["hashed_password"] = hashed_password
+    
+    user_obj = User(**user_dict)
+    await db.users.insert_one(user_dict)
+    
+    return user_obj
+
+@api_router.put("/users/{user_id}", response_model=User)
+async def update_user(user_id: str, user_data: UserUpdate, current_user: User = Depends(get_current_user)):
+    if current_user.role != "project_manager":
+        raise HTTPException(status_code=403, detail="Access forbidden")
+    
+    update_data = {k: v for k, v in user_data.dict().items() if v is not None}
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No data to update")
+    
+    await db.users.update_one({"id": user_id}, {"$set": update_data})
+    updated_user = await db.users.find_one({"id": user_id})
+    
+    if not updated_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return User(**{k: v for k, v in updated_user.items() if k != "hashed_password"})
+
+@api_router.post("/users/{user_id}/change-password")
+async def change_user_password(user_id: str, password_data: PasswordChange, current_user: User = Depends(get_current_user)):
+    if current_user.role != "project_manager":
+        raise HTTPException(status_code=403, detail="Access forbidden")
+    
+    hashed_password = get_password_hash(password_data.new_password)
+    result = await db.users.update_one({"id": user_id}, {"$set": {"hashed_password": hashed_password}})
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return {"message": "Password changed successfully"}
+
+@api_router.delete("/users/{user_id}")
+async def delete_user(user_id: str, current_user: User = Depends(get_current_user)):
+    if current_user.role != "project_manager":
+        raise HTTPException(status_code=403, detail="Access forbidden")
+    
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Cannot delete your own account")
+    
+    result = await db.users.delete_one({"id": user_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return {"message": "User deleted successfully"}
 
 @api_router.get("/me", response_model=User)
 async def get_current_user_info(current_user: User = Depends(get_current_user)):
     return current_user
 
-# Module endpoints
+# Enhanced Module endpoints
 @api_router.post("/modules", response_model=Module)
 async def create_module(module_data: ModuleCreate, current_user: User = Depends(get_current_user)):
-    if current_user.role not in ["project_manager"]:
+    if current_user.role != "project_manager":
         raise HTTPException(status_code=403, detail="Access forbidden")
     
     module_dict = module_data.dict()
     module_dict["created_by"] = current_user.id
+    
+    # Process sub-modules
+    sub_modules = []
+    for sub_module_data in module_data.sub_modules or []:
+        sub_module = SubModule(**sub_module_data)
+        sub_modules.append(sub_module.dict())
+    
+    module_dict["sub_modules"] = sub_modules
     module_obj = Module(**module_dict)
     
     await db.modules.insert_one(module_obj.dict())
@@ -237,23 +342,63 @@ async def get_modules(current_user: User = Depends(get_current_user)):
 
 @api_router.put("/modules/{module_id}", response_model=Module)
 async def update_module(module_id: str, module_data: ModuleCreate, current_user: User = Depends(get_current_user)):
-    if current_user.role not in ["project_manager"]:
+    if current_user.role != "project_manager":
         raise HTTPException(status_code=403, detail="Access forbidden")
     
-    await db.modules.update_one(
-        {"id": module_id}, 
-        {"$set": module_data.dict()}
-    )
+    update_data = module_data.dict()
     
+    # Process sub-modules
+    sub_modules = []
+    for sub_module_data in module_data.sub_modules or []:
+        if "id" not in sub_module_data:
+            sub_module_data["id"] = str(uuid.uuid4())
+        sub_module = SubModule(**sub_module_data)
+        sub_modules.append(sub_module.dict())
+    
+    update_data["sub_modules"] = sub_modules
+    
+    await db.modules.update_one({"id": module_id}, {"$set": update_data})
     updated_module = await db.modules.find_one({"id": module_id})
+    
     if not updated_module:
         raise HTTPException(status_code=404, detail="Module not found")
     
     return Module(**updated_module)
 
+@api_router.post("/modules/{module_id}/sub-modules", response_model=SubModule)
+async def add_sub_module(module_id: str, sub_module_data: SubModuleCreate, current_user: User = Depends(get_current_user)):
+    if current_user.role not in ["project_manager", "implementation_engineer"]:
+        raise HTTPException(status_code=403, detail="Access forbidden")
+    
+    sub_module = SubModule(**sub_module_data.dict())
+    
+    await db.modules.update_one(
+        {"id": module_id},
+        {"$push": {"sub_modules": sub_module.dict()}}
+    )
+    
+    return sub_module
+
+@api_router.put("/modules/{module_id}/sub-modules/{sub_module_id}/status")
+async def update_sub_module_status(
+    module_id: str, 
+    sub_module_id: str, 
+    status_update: StatusUpdate,
+    current_user: User = Depends(get_current_user)
+):
+    if current_user.role not in ["implementation_engineer", "client"]:
+        raise HTTPException(status_code=403, detail="Access forbidden")
+    
+    await db.modules.update_one(
+        {"id": module_id, "sub_modules.id": sub_module_id},
+        {"$set": {"sub_modules.$.status": status_update.status}}
+    )
+    
+    return {"message": "Sub-module status updated successfully"}
+
 @api_router.delete("/modules/{module_id}")
 async def delete_module(module_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role not in ["project_manager"]:
+    if current_user.role != "project_manager":
         raise HTTPException(status_code=403, detail="Access forbidden")
     
     result = await db.modules.delete_one({"id": module_id})
@@ -262,14 +407,20 @@ async def delete_module(module_id: str, current_user: User = Depends(get_current
     
     return {"message": "Module deleted successfully"}
 
-# Project endpoints
+# Enhanced Project endpoints
 @api_router.post("/projects", response_model=Project)
 async def create_project(project_data: ProjectCreate, current_user: User = Depends(get_current_user)):
-    if current_user.role not in ["project_manager"]:
+    if current_user.role != "project_manager":
         raise HTTPException(status_code=403, detail="Access forbidden")
+    
+    # Get client name
+    client = await db.users.find_one({"id": project_data.client_id})
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
     
     project_dict = project_data.dict()
     project_dict["project_manager_id"] = current_user.id
+    project_dict["client_name"] = client["full_name"]
     project_dict["status"] = "yet_to_allocate"
     project_obj = Project(**project_dict)
     
@@ -280,29 +431,44 @@ async def create_project(project_data: ProjectCreate, current_user: User = Depen
 async def get_projects(current_user: User = Depends(get_current_user)):
     if current_user.role == "client":
         projects = await db.projects.find({"client_id": current_user.id}).to_list(1000)
+    elif current_user.role == "implementation_engineer":
+        projects = await db.projects.find({"assigned_engineers": {"$in": [current_user.id]}}).to_list(1000)
     else:
         projects = await db.projects.find().to_list(1000)
     
     return [Project(**project) for project in projects]
 
+@api_router.get("/projects/{project_id}", response_model=Project)
+async def get_project(project_id: str, current_user: User = Depends(get_current_user)):
+    project = await db.projects.find_one({"id": project_id})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Check access permissions
+    if (current_user.role == "client" and project["client_id"] != current_user.id) or \
+       (current_user.role == "implementation_engineer" and current_user.id not in project.get("assigned_engineers", [])):
+        raise HTTPException(status_code=403, detail="Access forbidden")
+    
+    return Project(**project)
+
 @api_router.put("/projects/{project_id}/status")
-async def update_project_status(project_id: str, status: str, current_user: User = Depends(get_current_user)):
+async def update_project_status(project_id: str, status_update: StatusUpdate, current_user: User = Depends(get_current_user)):
     if current_user.role not in ["project_manager", "implementation_engineer"]:
         raise HTTPException(status_code=403, detail="Access forbidden")
     
     await db.projects.update_one(
         {"id": project_id},
-        {"$set": {"status": status}}
+        {"$set": {"status": status_update.status}}
     )
     
     return {"message": "Project status updated"}
 
 @api_router.post("/projects/{project_id}/subtasks")
 async def add_subtask(project_id: str, subtask_name: str, current_user: User = Depends(get_current_user)):
-    if current_user.role not in ["project_manager"]:
+    if current_user.role not in ["project_manager", "implementation_engineer"]:
         raise HTTPException(status_code=403, detail="Access forbidden")
     
-    subtask = ProjectSubtask(name=subtask_name, status="data_migration")
+    subtask = ProjectSubtask(name=subtask_name)
     
     await db.projects.update_one(
         {"id": project_id},
@@ -311,11 +477,19 @@ async def add_subtask(project_id: str, subtask_name: str, current_user: User = D
     
     return {"message": "Subtask added successfully"}
 
-@api_router.put("/projects/{project_id}/subtasks/{subtask_id}")
-async def update_subtask(project_id: str, subtask_id: str, status: str, assigned_to: Optional[str] = None, current_user: User = Depends(get_current_user)):
-    update_data = {"subtasks.$.status": status}
+@api_router.put("/projects/{project_id}/subtasks/{subtask_id}/status")
+async def update_subtask_status(
+    project_id: str, 
+    subtask_id: str, 
+    status_update: StatusUpdate,
+    assigned_to: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    update_data = {"subtasks.$.status": status_update.status}
     if assigned_to:
         update_data["subtasks.$.assigned_to"] = assigned_to
+    if status_update.status == "completed":
+        update_data["subtasks.$.completed"] = True
     
     await db.projects.update_one(
         {"id": project_id, "subtasks.id": subtask_id},
@@ -323,6 +497,42 @@ async def update_subtask(project_id: str, subtask_id: str, status: str, assigned
     )
     
     return {"message": "Subtask updated successfully"}
+
+# Comment endpoints
+@api_router.post("/projects/{project_id}/comments")
+async def add_project_comment(project_id: str, comment_data: CommentCreate, current_user: User = Depends(get_current_user)):
+    comment = Comment(
+        text=comment_data.text,
+        created_by=current_user.id,
+        created_by_name=current_user.full_name
+    )
+    
+    await db.projects.update_one(
+        {"id": project_id},
+        {"$push": {"comments": comment.dict()}}
+    )
+    
+    return comment
+
+@api_router.post("/projects/{project_id}/subtasks/{subtask_id}/comments")
+async def add_subtask_comment(
+    project_id: str, 
+    subtask_id: str, 
+    comment_data: CommentCreate, 
+    current_user: User = Depends(get_current_user)
+):
+    comment = Comment(
+        text=comment_data.text,
+        created_by=current_user.id,
+        created_by_name=current_user.full_name
+    )
+    
+    await db.projects.update_one(
+        {"id": project_id, "subtasks.id": subtask_id},
+        {"$push": {"subtasks.$.comments": comment.dict()}}
+    )
+    
+    return comment
 
 # File upload endpoints
 @api_router.post("/upload")
@@ -332,22 +542,18 @@ async def upload_file(
     module_id: str = None,
     current_user: User = Depends(get_current_user)
 ):
-    # Validate file type (added DOCX support)
     allowed_extensions = {".xlsx", ".xls", ".pdf", ".jpg", ".jpeg", ".png", ".docx", ".doc"}
     file_extension = Path(file.filename).suffix.lower()
     
     if file_extension not in allowed_extensions:
         raise HTTPException(status_code=400, detail="File type not allowed. Supported: XLS, XLSX, PDF, JPG, PNG, DOCX, DOC")
     
-    # Create unique filename
     unique_filename = f"{uuid.uuid4()}{file_extension}"
     file_path = uploads_dir / unique_filename
     
-    # Save file
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
     
-    # Save file info to database
     file_obj = FileUpload(
         filename=file.filename,
         file_path=str(file_path),
@@ -371,7 +577,6 @@ async def get_project_files(project_id: str, current_user: User = Depends(get_cu
 async def download_file(file_id: str, current_user: User = Depends(get_current_user)):
     from fastapi.responses import FileResponse
     
-    # Find file in database
     file_doc = await db.files.find_one({"id": file_id})
     if not file_doc:
         raise HTTPException(status_code=404, detail="File not found")
@@ -390,7 +595,6 @@ async def download_file(file_id: str, current_user: User = Depends(get_current_u
 @api_router.get("/dashboard/stats")
 async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
     if current_user.role == "client":
-        # Client dashboard
         projects = await db.projects.find({"client_id": current_user.id}).to_list(1000)
         total_projects = len(projects)
         
@@ -404,8 +608,21 @@ async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
             "status_breakdown": status_counts,
             "role": "client"
         }
+    elif current_user.role == "implementation_engineer":
+        projects = await db.projects.find({"assigned_engineers": {"$in": [current_user.id]}}).to_list(1000)
+        total_projects = len(projects)
+        
+        status_counts = {}
+        for project in projects:
+            status = project.get("status", "unknown")
+            status_counts[status] = status_counts.get(status, 0) + 1
+        
+        return {
+            "total_projects": total_projects,
+            "status_breakdown": status_counts,
+            "role": "implementation_engineer"
+        }
     else:
-        # Manager/Engineer dashboard
         projects = await db.projects.find().to_list(1000)
         total_projects = len(projects)
         
