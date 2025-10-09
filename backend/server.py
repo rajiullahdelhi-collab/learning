@@ -124,26 +124,6 @@ class FileUpload(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 # Authentication functions
-def verify_password(plain_password, hashed_password):
-    # Truncate password to 72 bytes for bcrypt compatibility
-    truncated_password = plain_password.encode('utf-8')[:72].decode('utf-8', errors='ignore')
-    try:
-        return pwd_context.verify(truncated_password, hashed_password)
-    except Exception as e:
-        logger.error(f"Password verification error: {e}")
-        return False
-
-def get_password_hash(password):
-    # Truncate password to 72 bytes for bcrypt compatibility
-    truncated_password = password.encode('utf-8')[:72].decode('utf-8', errors='ignore')
-    try:
-        return pwd_context.hash(truncated_password)
-    except Exception as e:
-        logger.error(f"Password hashing error: {e}")
-        # Fallback to SHA-256 if bcrypt fails
-        import hashlib
-        return hashlib.sha256(truncated_password.encode()).hexdigest()
-
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
     if expires_delta:
