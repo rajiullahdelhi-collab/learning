@@ -385,6 +385,25 @@ async def get_project_files(project_id: str, current_user: User = Depends(get_cu
     files = await db.files.find({"project_id": project_id}).to_list(1000)
     return [FileUpload(**file) for file in files]
 
+@api_router.get("/download/{file_id}")
+async def download_file(file_id: str, current_user: User = Depends(get_current_user)):
+    from fastapi.responses import FileResponse
+    
+    # Find file in database
+    file_doc = await db.files.find_one({"id": file_id})
+    if not file_doc:
+        raise HTTPException(status_code=404, detail="File not found")
+    
+    file_path = Path(file_doc["file_path"])
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="File not found on disk")
+    
+    return FileResponse(
+        path=str(file_path),
+        filename=file_doc["filename"],
+        media_type='application/octet-stream'
+    )
+
 # Dashboard endpoints
 @api_router.get("/dashboard/stats")
 async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
