@@ -178,16 +178,29 @@ async def register(user_data: UserCreate):
 
 @api_router.post("/auth/login", response_model=Token)
 async def login(user_data: UserLogin):
+    # Find user in database
     user = await db.users.find_one({"username": user_data.username})
-    if not user or not verify_password(user_data.password, user["hashed_password"]):
+    if not user:
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     
+    # Check if hashed_password exists in user document
+    if "hashed_password" not in user:
+        raise HTTPException(status_code=500, detail="User account corrupted. Please contact administrator.")
+    
+    # Verify password
+    if not verify_password(user_data.password, user["hashed_password"]):
+        raise HTTPException(status_code=401, detail="Incorrect username or password")
+    
+    # Create JWT token
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
         data={"sub": user["username"]}, expires_delta=access_token_expires
     )
     
-    user_obj = User(**user)
+    # Create user object for response (without hashed_password)
+    user_data_clean = {k: v for k, v in user.items() if k != "hashed_password"}
+    user_obj = User(**user_data_clean)
+    
     return {"access_token": access_token, "token_type": "bearer", "user": user_obj}
 
 # User endpoints
