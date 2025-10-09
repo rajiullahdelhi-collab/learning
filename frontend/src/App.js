@@ -33,6 +33,7 @@ const AuthProvider = ({ children }) => {
   const fetchUserInfo = async () => {
     try {
       const response = await axios.get(`${API}/me`);
+      console.log('User info fetched:', response.data);
       setUser(response.data);
     } catch (error) {
       console.error('Failed to fetch user info:', error);
