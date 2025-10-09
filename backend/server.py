@@ -350,12 +350,12 @@ async def upload_file(
     module_id: str = None,
     current_user: User = Depends(get_current_user)
 ):
-    # Validate file type
-    allowed_extensions = {".xlsx", ".xls", ".pdf", ".jpg", ".jpeg", ".png"}
+    # Validate file type (added DOCX support)
+    allowed_extensions = {".xlsx", ".xls", ".pdf", ".jpg", ".jpeg", ".png", ".docx", ".doc"}
     file_extension = Path(file.filename).suffix.lower()
     
     if file_extension not in allowed_extensions:
-        raise HTTPException(status_code=400, detail="File type not allowed")
+        raise HTTPException(status_code=400, detail="File type not allowed. Supported: XLS, XLSX, PDF, JPG, PNG, DOCX, DOC")
     
     # Create unique filename
     unique_filename = f"{uuid.uuid4()}{file_extension}"
