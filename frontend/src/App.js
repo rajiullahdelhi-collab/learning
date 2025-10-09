@@ -312,141 +312,215 @@ const RegisterForm = ({ onSwitchToLogin }) => {
   );
 };
 
-// Main Application with Navigation
-const MainApp = () => {
+// Main Dashboard Component
+const Dashboard = () => {
   const { user, logout } = useAuth();
-  const [currentPage, setCurrentPage] = useState('dashboard');
+  const [currentView, setCurrentView] = useState('overview');
+  const [stats, setStats] = useState(null);
+  const [projects, setProjects] = useState([]);
+  const [modules, setModules] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [files, setFiles] = useState([]);
 
-  const Sidebar = () => {
-    const menuItems = {
-      project_manager: [
-        { id: 'dashboard', name: 'Dashboard', icon: '📊' },
-        { id: 'projects', name: 'Projects', icon: '📋' },
-        { id: 'modules', name: 'Modules', icon: '⚙️' },
-        { id: 'users', name: 'Users', icon: '👥' },
-      ],
-      implementation_engineer: [
-        { id: 'dashboard', name: 'Dashboard', icon: '📊' },
-        { id: 'my-tasks', name: 'My Tasks', icon: '✓' },
-        { id: 'projects', name: 'Projects', icon: '📋' },
-      ],
-      client: [
-        { id: 'dashboard', name: 'Dashboard', icon: '📊' },
-        { id: 'my-projects', name: 'My Projects', icon: '📋' },
-        { id: 'files', name: 'My Files', icon: '📎' },
-      ]
-    };
+  // State for modals
+  const [showCreateProject, setShowCreateProject] = useState(false);
+  const [showCreateModule, setShowCreateModule] = useState(false);
+  const [showFileUpload, setShowFileUpload] = useState(false);
+  const [selectedProject, setSelectedProject] = useState(null);
 
-    const userMenuItems = menuItems[user.role] || [];
+  useEffect(() => {
+    fetchAllData();
+  }, []);
 
-    return (
-      <div className="bg-gray-800 text-white w-64 min-h-screen p-4">
-        <div className="mb-8">
-          <h1 className="text-xl font-bold">Project Manager</h1>
-          <p className="text-sm text-gray-300">{user.full_name}</p>
-          <span className="inline-block px-2 py-1 text-xs bg-blue-600 rounded-full mt-2">
-            {user.role.replace('_', ' ').toUpperCase()}
-          </span>
-        </div>
-        
-        <nav className="space-y-2">
-          {userMenuItems.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setCurrentPage(item.id)}
-              className={`w-full text-left px-4 py-2 rounded-lg flex items-center space-x-3 ${
-                currentPage === item.id
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-gray-300 hover:bg-gray-700'
-              }`}
-            >
-              <span>{item.icon}</span>
-              <span>{item.name}</span>
-            </button>
-          ))}
-        </nav>
+  const fetchAllData = async () => {
+    try {
+      const [statsRes, projectsRes, modulesRes] = await Promise.all([
+        axios.get(`${API}/dashboard/stats`),
+        axios.get(`${API}/projects`),
+        axios.get(`${API}/modules`)
+      ]);
+      
+      setStats(statsRes.data);
+      setProjects(projectsRes.data);
+      setModules(modulesRes.data);
 
-        <div className="mt-8 pt-8 border-t border-gray-700">
-          <button
-            onClick={logout}
-            className="w-full text-left px-4 py-2 text-red-300 hover:bg-gray-700 rounded-lg flex items-center space-x-3"
-          >
-            <span>🚪</span>
-            <span>Logout</span>
-          </button>
-        </div>
-      </div>
-    );
-  };
+      // Fetch users if project manager
+      if (user.role === 'project_manager') {
+        const usersRes = await axios.get(`${API}/users`);
+        setUsers(usersRes.data);
+      }
 
-  const renderContent = () => {
-    switch (currentPage) {
-      case 'dashboard':
-        return <Dashboard />;
-      case 'projects':
-        return <Projects />;
-      case 'modules':
-        return <Modules />;
-      case 'users':
-        return <Users />;
-      case 'my-tasks':
-        return <MyTasks />;
-      case 'my-projects':
-        return <MyProjects />;
-      case 'files':
-        return <Files />;
-      default:
-        return <Dashboard />;
+      // Fetch files for clients
+      if (user.role === 'client') {
+        const allFiles = [];
+        for (const project of projectsRes.data) {
+          try {
+            const filesRes = await axios.get(`${API}/files/${project.id}`);
+            allFiles.push(...filesRes.data.map(file => ({ ...file, projectName: project.name })));
+          } catch (error) {
+            console.error(`Failed to fetch files for project ${project.id}:`, error);
+          }
+        }
+        setFiles(allFiles);
+      }
+    } catch (error) {
+      console.error('Failed to fetch data:', error);
     }
   };
 
-  return (
-    <div className="flex min-h-screen bg-gray-100">
-      <Sidebar />
-      <div className="flex-1 overflow-auto">
-        {renderContent()}
+  // Create Project Handler
+  const handleCreateProject = async (projectData) => {
+    try {
+      await axios.post(`${API}/projects`, projectData);
+      fetchAllData();
+      setShowCreateProject(false);
+    } catch (error) {
+      console.error('Failed to create project:', error);
+      alert('Failed to create project: ' + (error.response?.data?.detail || 'Unknown error'));
+    }
+  };
+
+  // Create Module Handler
+  const handleCreateModule = async (moduleData) => {
+    try {
+      await axios.post(`${API}/modules`, moduleData);
+      fetchAllData();
+      setShowCreateModule(false);
+    } catch (error) {
+      console.error('Failed to create module:', error);
+      alert('Failed to create module: ' + (error.response?.data?.detail || 'Unknown error'));
+    }
+  };
+
+  // File Upload Handler
+  const handleFileUpload = async (file, projectId, moduleId) => {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      if (projectId) formData.append('project_id', projectId);
+      if (moduleId) formData.append('module_id', moduleId);
+
+      await axios.post(`${API}/upload`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      
+      fetchAllData();
+      return true;
+    } catch (error) {
+      console.error('Failed to upload file:', error);
+      return false;
+    }
+  };
+
+  // Update Project Status
+  const handleStatusUpdate = async (projectId, status) => {
+    try {
+      await axios.put(`${API}/projects/${projectId}/status?status=${status}`);
+      fetchAllData();
+    } catch (error) {
+      console.error('Failed to update status:', error);
+    }
+  };
+
+  const Navigation = () => (
+    <div className="bg-white shadow mb-6">
+      <div className="px-6 py-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-4">
+            <h1 className="text-2xl font-bold text-gray-900">Project Management System</h1>
+            <span className="px-2 py-1 text-xs bg-blue-100 text-blue-800 rounded-full">
+              {user.role.replace('_', ' ').toUpperCase()}
+            </span>
+          </div>
+          <div className="flex items-center space-x-4">
+            <span className="text-gray-700">{user.full_name}</span>
+            <button
+              onClick={logout}
+              className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md text-sm"
+            >
+              Logout
+            </button>
+          </div>
+        </div>
+        
+        <div className="mt-4 flex space-x-6">
+          <button
+            onClick={() => setCurrentView('overview')}
+            className={`pb-2 border-b-2 ${currentView === 'overview' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+          >
+            Dashboard
+          </button>
+          
+          {user.role === 'project_manager' && (
+            <>
+              <button
+                onClick={() => setCurrentView('projects')}
+                className={`pb-2 border-b-2 ${currentView === 'projects' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+              >
+                Projects
+              </button>
+              <button
+                onClick={() => setCurrentView('modules')}
+                className={`pb-2 border-b-2 ${currentView === 'modules' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+              >
+                Modules
+              </button>
+              <button
+                onClick={() => setCurrentView('users')}
+                className={`pb-2 border-b-2 ${currentView === 'users' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+              >
+                Users
+              </button>
+            </>
+          )}
+          
+          {user.role === 'implementation_engineer' && (
+            <>
+              <button
+                onClick={() => setCurrentView('my-tasks')}
+                className={`pb-2 border-b-2 ${currentView === 'my-tasks' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+              >
+                My Tasks
+              </button>
+              <button
+                onClick={() => setCurrentView('projects')}
+                className={`pb-2 border-b-2 ${currentView === 'projects' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+              >
+                Projects
+              </button>
+            </>
+          )}
+          
+          {user.role === 'client' && (
+            <>
+              <button
+                onClick={() => setCurrentView('my-projects')}
+                className={`pb-2 border-b-2 ${currentView === 'my-projects' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+              >
+                My Projects
+              </button>
+              <button
+                onClick={() => setCurrentView('files')}
+                className={`pb-2 border-b-2 ${currentView === 'files' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+              >
+                My Files
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
-};
 
-// Dashboard Component
-const Dashboard = () => {
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchDashboardStats();
-  }, []);
-
-  const fetchDashboardStats = async () => {
-    try {
-      const response = await axios.get(`${API}/dashboard/stats`);
-      setStats(response.data);
-    } catch (error) {
-      console.error('Failed to fetch dashboard stats:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return <div className="p-8">Loading dashboard...</div>;
-  }
-
-  return (
-    <div className="p-8">
-      <h2 className="text-3xl font-bold text-gray-900 mb-8">Dashboard</h2>
-      
+  const OverviewView = () => (
+    <div className="space-y-6">
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <div className="bg-white overflow-hidden shadow rounded-lg">
           <div className="p-5">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <div className="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center">
-                  <span className="text-white text-xl">📋</span>
-                </div>
+                <div className="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center text-white text-xl">📋</div>
               </div>
               <div className="ml-5 w-0 flex-1">
                 <dl>
@@ -458,15 +532,13 @@ const Dashboard = () => {
           </div>
         </div>
 
-        {stats?.role !== 'client' && (
+        {user.role !== 'client' && (
           <>
             <div className="bg-white overflow-hidden shadow rounded-lg">
               <div className="p-5">
                 <div className="flex items-center">
                   <div className="flex-shrink-0">
-                    <div className="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center">
-                      <span className="text-white text-xl">👥</span>
-                    </div>
+                    <div className="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center text-white text-xl">👥</div>
                   </div>
                   <div className="ml-5 w-0 flex-1">
                     <dl>
@@ -482,9 +554,7 @@ const Dashboard = () => {
               <div className="p-5">
                 <div className="flex items-center">
                   <div className="flex-shrink-0">
-                    <div className="w-8 h-8 bg-purple-500 rounded-md flex items-center justify-center">
-                      <span className="text-white text-xl">⚙️</span>
-                    </div>
+                    <div className="w-8 h-8 bg-purple-500 rounded-md flex items-center justify-center text-white text-xl">⚙️</div>
                   </div>
                   <div className="ml-5 w-0 flex-1">
                     <dl>
@@ -499,85 +569,77 @@ const Dashboard = () => {
         )}
       </div>
 
-      {/* Project Status Breakdown */}
-      <div className="bg-white overflow-hidden shadow rounded-lg">
-        <div className="px-4 py-5 sm:p-6">
-          <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">
-            Project Status Breakdown
-          </h3>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {stats?.status_breakdown && Object.entries(stats.status_breakdown).map(([status, count]) => (
-              <div key={status} className="text-center">
-                <div className="text-2xl font-bold text-gray-900">{count}</div>
-                <div className="text-sm text-gray-500 capitalize">
-                  {status.replace('_', ' ')}
-                </div>
-              </div>
-            ))}
+      {/* Quick Actions */}
+      <div className="bg-white shadow rounded-lg">
+        <div className="px-6 py-4">
+          <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Quick Actions</h3>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {user.role === 'project_manager' && (
+              <>
+                <button
+                  onClick={() => setShowCreateProject(true)}
+                  className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700"
+                >
+                  Create Project
+                </button>
+                <button
+                  onClick={() => setShowCreateModule(true)}
+                  className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700"
+                >
+                  Create Module
+                </button>
+              </>
+            )}
+            {user.role === 'client' && (
+              <button
+                onClick={() => setShowFileUpload(true)}
+                className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
+              >
+                Upload Files
+              </button>
+            )}
           </div>
+        </div>
+      </div>
+
+      {/* Recent Projects */}
+      <div className="bg-white shadow rounded-lg">
+        <div className="px-6 py-4">
+          <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Recent Projects</h3>
+          {projects.length === 0 ? (
+            <p className="text-gray-500">No projects yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {projects.slice(0, 5).map((project) => (
+                <div key={project.id} className="flex items-center justify-between p-3 bg-gray-50 rounded">
+                  <div>
+                    <h4 className="font-medium text-gray-900">{project.name}</h4>
+                    <p className="text-sm text-gray-500">{project.description}</p>
+                  </div>
+                  <span className={`px-2 py-1 text-xs font-medium rounded-full ${
+                    project.status === 'implemented' ? 'bg-green-100 text-green-800' :
+                    project.status === 'in_progress' ? 'bg-blue-100 text-blue-800' :
+                    project.status === 'on_hold' ? 'bg-yellow-100 text-yellow-800' :
+                    'bg-gray-100 text-gray-800'
+                  }`}>
+                    {project.status.replace('_', ' ')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
-};
 
-// Projects Component (for Project Manager and Implementation Engineer)
-const Projects = () => {
-  const { user } = useAuth();
-  const [projects, setProjects] = useState([]);
-  const [modules, setModules] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-
-  useEffect(() => {
-    fetchProjects();
-    fetchModules();
-    if (user.role === 'project_manager') {
-      fetchUsers();
-    }
-  }, []);
-
-  const fetchProjects = async () => {
-    try {
-      const response = await axios.get(`${API}/projects`);
-      setProjects(response.data);
-    } catch (error) {
-      console.error('Failed to fetch projects:', error);
-    }
-  };
-
-  const fetchModules = async () => {
-    try {
-      const response = await axios.get(`${API}/modules`);
-      setModules(response.data);
-    } catch (error) {
-      console.error('Failed to fetch modules:', error);
-    }
-  };
-
-  const fetchUsers = async () => {
-    try {
-      const response = await axios.get(`${API}/users`);
-      setUsers(response.data);
-      setLoading(false);
-    } catch (error) {
-      console.error('Failed to fetch users:', error);
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return <div className="p-8">Loading projects...</div>;
-  }
-
-  return (
-    <div className="p-8">
-      <div className="flex justify-between items-center mb-8">
-        <h2 className="text-3xl font-bold text-gray-900">Projects</h2>
+  const ProjectsView = () => (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <h2 className="text-2xl font-bold text-gray-900">Projects</h2>
         {user.role === 'project_manager' && (
           <button
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => setShowCreateProject(true)}
             className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md"
           >
             Create Project
@@ -585,451 +647,94 @@ const Projects = () => {
         )}
       </div>
 
-      {/* Projects List */}
       <div className="bg-white shadow overflow-hidden sm:rounded-md">
-        <ul className="divide-y divide-gray-200">
-          {projects.map((project) => (
-            <ProjectItem key={project.id} project={project} modules={modules} />
-          ))}
-        </ul>
-      </div>
-
-      {/* Create Project Modal */}
-      {showCreateModal && (
-        <CreateProjectModal
-          onClose={() => setShowCreateModal(false)}
-          modules={modules}
-          users={users.filter(u => u.role === 'client')}
-          onProjectCreated={() => {
-            fetchProjects();
-            setShowCreateModal(false);
-          }}
-        />
-      )}
-    </div>
-  );
-};
-
-// Project Item Component
-const ProjectItem = ({ project, modules }) => {
-  const getStatusColor = (status) => {
-    const colors = {
-      implemented: 'bg-green-100 text-green-800',
-      in_progress: 'bg-blue-100 text-blue-800',
-      on_hold: 'bg-yellow-100 text-yellow-800',
-      yet_to_allocate: 'bg-gray-100 text-gray-800'
-    };
-    return colors[status] || 'bg-gray-100 text-gray-800';
-  };
-
-  const getModuleNames = () => {
-    return project.modules.map(moduleId => {
-      const module = modules.find(m => m.id === moduleId);
-      return module ? module.name : moduleId;
-    }).join(', ');
-  };
-
-  return (
-    <li>
-      <div className="px-4 py-4 hover:bg-gray-50">
-        <div className="flex items-center justify-between">
-          <div className="flex-1">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-medium text-gray-900">{project.name}</h3>
-              <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusColor(project.status)}`}>
-                {project.status.replace('_', ' ')}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-gray-600">{project.description}</p>
-            {project.modules.length > 0 && (
-              <p className="mt-1 text-sm text-gray-500">Modules: {getModuleNames()}</p>
-            )}
-            <div className="mt-2 text-sm text-gray-500">
-              Subtasks: {project.subtasks.length}
-            </div>
+        {projects.length === 0 ? (
+          <div className="text-center py-12">
+            <h3 className="mt-2 text-sm font-medium text-gray-900">No projects</h3>
+            <p className="mt-1 text-sm text-gray-500">Get started by creating a new project.</p>
           </div>
-        </div>
-      </div>
-    </li>
-  );
-};
-
-// Create Project Modal
-const CreateProjectModal = ({ onClose, modules, users, onProjectCreated }) => {
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    client_id: '',
-    modules: []
-  });
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await axios.post(`${API}/projects`, formData);
-      onProjectCreated();
-    } catch (error) {
-      console.error('Failed to create project:', error);
-    }
-  };
-
-  const handleModuleChange = (moduleId, checked) => {
-    if (checked) {
-      setFormData(prev => ({
-        ...prev,
-        modules: [...prev.modules, moduleId]
-      }));
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        modules: prev.modules.filter(id => id !== moduleId)
-      }));
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center">
-      <div className="bg-white rounded-lg shadow-xl p-6 m-4 max-w-md w-full">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">Create New Project</h3>
-        
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Project Name</label>
-            <input
-              type="text"
-              required
-              className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
-              value={formData.name}
-              onChange={(e) => setFormData({...formData, name: e.target.value})}
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Description</label>
-            <textarea
-              required
-              className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
-              rows="3"
-              value={formData.description}
-              onChange={(e) => setFormData({...formData, description: e.target.value})}
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Client</label>
-            <select
-              required
-              className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
-              value={formData.client_id}
-              onChange={(e) => setFormData({...formData, client_id: e.target.value})}
-            >
-              <option value="">Select Client</option>
-              {users.map(user => (
-                <option key={user.id} value={user.id}>{user.full_name} ({user.email})</option>
-              ))}
-            </select>
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Modules</label>
-            <div className="space-y-2 max-h-40 overflow-y-auto">
-              {modules.map(module => (
-                <label key={module.id} className="flex items-center">
-                  <input
-                    type="checkbox"
-                    className="rounded border-gray-300 text-indigo-600 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50"
-                    checked={formData.modules.includes(module.id)}
-                    onChange={(e) => handleModuleChange(module.id, e.target.checked)}
-                  />
-                  <span className="ml-2 text-sm text-gray-700">{module.name}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          
-          <div className="flex justify-end space-x-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              Create Project
-            </button>
-          </div>
-        </form>
+        ) : (
+          <ul className="divide-y divide-gray-200">
+            {projects.map((project) => (
+              <li key={project.id}>
+                <div className="px-4 py-4 hover:bg-gray-50">
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-lg font-medium text-gray-900">{project.name}</h3>
+                        <div className="flex items-center space-x-2">
+                          {user.role === 'project_manager' && (
+                            <select
+                              value={project.status}
+                              onChange={(e) => handleStatusUpdate(project.id, e.target.value)}
+                              className="text-sm border-gray-300 rounded-md"
+                            >
+                              <option value="yet_to_allocate">Yet to Allocate</option>
+                              <option value="in_progress">In Progress</option>
+                              <option value="on_hold">On Hold</option>
+                              <option value="implemented">Implemented</option>
+                            </select>
+                          )}
+                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                            project.status === 'implemented' ? 'bg-green-100 text-green-800' :
+                            project.status === 'in_progress' ? 'bg-blue-100 text-blue-800' :
+                            project.status === 'on_hold' ? 'bg-yellow-100 text-yellow-800' :
+                            'bg-gray-100 text-gray-800'
+                          }`}>
+                            {project.status.replace('_', ' ')}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="mt-1 text-sm text-gray-600">{project.description}</p>
+                      <div className="mt-2 text-sm text-gray-500">
+                        Modules: {project.modules.length} | Subtasks: {project.subtasks.length}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );
-};
 
-// Modules Component (for Project Manager)
-const Modules = () => {
-  const [modules, setModules] = useState([]);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [editingModule, setEditingModule] = useState(null);
-
-  useEffect(() => {
-    fetchModules();
-  }, []);
-
-  const fetchModules = async () => {
-    try {
-      const response = await axios.get(`${API}/modules`);
-      setModules(response.data);
-    } catch (error) {
-      console.error('Failed to fetch modules:', error);
-    }
-  };
-
-  const handleDeleteModule = async (moduleId) => {
-    if (window.confirm('Are you sure you want to delete this module?')) {
-      try {
-        await axios.delete(`${API}/modules/${moduleId}`);
-        fetchModules();
-      } catch (error) {
-        console.error('Failed to delete module:', error);
-      }
-    }
-  };
-
-  return (
-    <div className="p-8">
-      <div className="flex justify-between items-center mb-8">
-        <h2 className="text-3xl font-bold text-gray-900">Modules</h2>
+  const ModulesView = () => (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <h2 className="text-2xl font-bold text-gray-900">Modules</h2>
         <button
-          onClick={() => setShowCreateModal(true)}
+          onClick={() => setShowCreateModule(true)}
           className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md"
         >
           Create Module
         </button>
       </div>
 
-      {/* Modules Grid */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {modules.map((module) => (
           <div key={module.id} className="bg-white overflow-hidden shadow rounded-lg">
             <div className="p-5">
               <h3 className="text-lg font-medium text-gray-900 mb-2">{module.name}</h3>
-              <p className="text-sm text-gray-600 mb-4">{module.description}</p>
-              <div className="flex justify-end space-x-2">
-                <button
-                  onClick={() => setEditingModule(module)}
-                  className="text-indigo-600 hover:text-indigo-900 text-sm"
-                >
-                  Edit
-                </button>
-                <button
-                  onClick={() => handleDeleteModule(module.id)}
-                  className="text-red-600 hover:text-red-900 text-sm"
-                >
-                  Delete
-                </button>
-              </div>
+              <p className="text-sm text-gray-600">{module.description}</p>
             </div>
           </div>
         ))}
       </div>
 
-      {/* Create Module Modal */}
-      {showCreateModal && (
-        <CreateModuleModal
-          onClose={() => setShowCreateModal(false)}
-          onModuleCreated={() => {
-            fetchModules();
-            setShowCreateModal(false);
-          }}
-        />
-      )}
-
-      {/* Edit Module Modal */}
-      {editingModule && (
-        <EditModuleModal
-          module={editingModule}
-          onClose={() => setEditingModule(null)}
-          onModuleUpdated={() => {
-            fetchModules();
-            setEditingModule(null);
-          }}
-        />
+      {modules.length === 0 && (
+        <div className="text-center py-12">
+          <h3 className="mt-2 text-sm font-medium text-gray-900">No modules</h3>
+          <p className="mt-1 text-sm text-gray-500">Get started by creating a new module.</p>
+        </div>
       )}
     </div>
   );
-};
 
-// Create Module Modal
-const CreateModuleModal = ({ onClose, onModuleCreated }) => {
-  const [formData, setFormData] = useState({
-    name: '',
-    description: ''
-  });
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await axios.post(`${API}/modules`, formData);
-      onModuleCreated();
-    } catch (error) {
-      console.error('Failed to create module:', error);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center">
-      <div className="bg-white rounded-lg shadow-xl p-6 m-4 max-w-md w-full">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">Create New Module</h3>
-        
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Module Name</label>
-            <input
-              type="text"
-              required
-              className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
-              value={formData.name}
-              onChange={(e) => setFormData({...formData, name: e.target.value})}
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Description</label>
-            <textarea
-              required
-              className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
-              rows="3"
-              value={formData.description}
-              onChange={(e) => setFormData({...formData, description: e.target.value})}
-            />
-          </div>
-          
-          <div className="flex justify-end space-x-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              Create Module
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-};
-
-// Edit Module Modal
-const EditModuleModal = ({ module, onClose, onModuleUpdated }) => {
-  const [formData, setFormData] = useState({
-    name: module.name,
-    description: module.description
-  });
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await axios.put(`${API}/modules/${module.id}`, formData);
-      onModuleUpdated();
-    } catch (error) {
-      console.error('Failed to update module:', error);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center">
-      <div className="bg-white rounded-lg shadow-xl p-6 m-4 max-w-md w-full">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">Edit Module</h3>
-        
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Module Name</label>
-            <input
-              type="text"
-              required
-              className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
-              value={formData.name}
-              onChange={(e) => setFormData({...formData, name: e.target.value})}
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Description</label>
-            <textarea
-              required
-              className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
-              rows="3"
-              value={formData.description}
-              onChange={(e) => setFormData({...formData, description: e.target.value})}
-            />
-          </div>
-          
-          <div className="flex justify-end space-x-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              Update Module
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-};
-
-// Users Component (for Project Manager)
-const Users = () => {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const fetchUsers = async () => {
-    try {
-      const response = await axios.get(`${API}/users`);
-      setUsers(response.data);
-      setLoading(false);
-    } catch (error) {
-      console.error('Failed to fetch users:', error);
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return <div className="p-8">Loading users...</div>;
-  }
-
-  const getRoleColor = (role) => {
-    const colors = {
-      project_manager: 'bg-purple-100 text-purple-800',
-      implementation_engineer: 'bg-blue-100 text-blue-800',
-      client: 'bg-green-100 text-green-800'
-    };
-    return colors[role] || 'bg-gray-100 text-gray-800';
-  };
-
-  return (
-    <div className="p-8">
-      <h2 className="text-3xl font-bold text-gray-900 mb-8">Users</h2>
+  const UsersView = () => (
+    <div className="space-y-6">
+      <h2 className="text-2xl font-bold text-gray-900">Users</h2>
 
       <div className="bg-white shadow overflow-hidden sm:rounded-md">
         <ul className="divide-y divide-gray-200">
@@ -1040,7 +745,11 @@ const Users = () => {
                   <div className="flex-1">
                     <div className="flex items-center justify-between">
                       <h3 className="text-lg font-medium text-gray-900">{user.full_name}</h3>
-                      <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleColor(user.role)}`}>
+                      <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                        user.role === 'project_manager' ? 'bg-purple-100 text-purple-800' :
+                        user.role === 'implementation_engineer' ? 'bg-blue-100 text-blue-800' :
+                        'bg-green-100 text-green-800'
+                      }`}>
                         {user.role.replace('_', ' ')}
                       </span>
                     </div>
@@ -1055,149 +764,336 @@ const Users = () => {
       </div>
     </div>
   );
-};
 
-// My Projects Component (for Client)
-const MyProjects = () => {
-  const [projects, setProjects] = useState([]);
-  const [modules, setModules] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchProjects();
-    fetchModules();
-  }, []);
-
-  const fetchProjects = async () => {
-    try {
-      const response = await axios.get(`${API}/projects`);
-      setProjects(response.data);
-      setLoading(false);
-    } catch (error) {
-      console.error('Failed to fetch projects:', error);
-      setLoading(false);
-    }
-  };
-
-  const fetchModules = async () => {
-    try {
-      const response = await axios.get(`${API}/modules`);
-      setModules(response.data);
-    } catch (error) {
-      console.error('Failed to fetch modules:', error);
-    }
-  };
-
-  if (loading) {
-    return <div className="p-8">Loading your projects...</div>;
-  }
-
-  return (
-    <div className="p-8">
-      <h2 className="text-3xl font-bold text-gray-900 mb-8">My Projects</h2>
+  const MyProjectsView = () => (
+    <div className="space-y-6">
+      <h2 className="text-2xl font-bold text-gray-900">My Projects</h2>
 
       <div className="space-y-6">
         {projects.map((project) => (
-          <ProjectCard key={project.id} project={project} modules={modules} />
+          <div key={project.id} className="bg-white shadow rounded-lg p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-semibold text-gray-900">{project.name}</h3>
+              <span className={`px-3 py-1 text-sm font-medium rounded-full ${
+                project.status === 'implemented' ? 'bg-green-100 text-green-800' :
+                project.status === 'in_progress' ? 'bg-blue-100 text-blue-800' :
+                project.status === 'on_hold' ? 'bg-yellow-100 text-yellow-800' :
+                'bg-gray-100 text-gray-800'
+              }`}>
+                {project.status.replace('_', ' ')}
+              </span>
+            </div>
+            
+            <p className="text-gray-600 mb-4">{project.description}</p>
+
+            <div className="mb-4">
+              <h4 className="text-lg font-medium text-gray-900 mb-2">Project Modules</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {project.modules.map((moduleId) => {
+                  const module = modules.find(m => m.id === moduleId);
+                  if (!module) return null;
+                  return (
+                    <div key={module.id} className="border rounded-lg p-4">
+                      <h5 className="font-medium text-gray-900 mb-2">{module.name}</h5>
+                      <p className="text-sm text-gray-600 mb-3">{module.description}</p>
+                      <button
+                        onClick={() => {
+                          setSelectedProject({ ...project, selectedModule: module });
+                          setShowFileUpload(true);
+                        }}
+                        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-2 px-4 rounded-md"
+                      >
+                        Upload Prerequisites
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {project.subtasks.length > 0 && (
+              <div>
+                <h4 className="text-lg font-medium text-gray-900 mb-2">Implementation Progress</h4>
+                <div className="space-y-2">
+                  {project.subtasks.map((subtask, index) => (
+                    <div key={index} className="flex items-center justify-between py-2 px-3 bg-gray-50 rounded">
+                      <span className="text-sm text-gray-700">{subtask.name}</span>
+                      <span className={`px-2 py-1 text-xs font-medium rounded ${
+                        subtask.completed ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                      }`}>
+                        {subtask.completed ? 'Completed' : subtask.status.replace('_', ' ')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         ))}
       </div>
+
+      {projects.length === 0 && (
+        <div className="text-center py-12">
+          <h3 className="mt-2 text-sm font-medium text-gray-900">No projects assigned</h3>
+          <p className="mt-1 text-sm text-gray-500">Projects will appear here when they are assigned to you.</p>
+        </div>
+      )}
     </div>
   );
-};
 
-// Project Card Component (for Client)
-const ProjectCard = ({ project, modules }) => {
-  const [showUploadModal, setShowUploadModal] = useState(false);
-  const [selectedModule, setSelectedModule] = useState(null);
+  const FilesView = () => (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <h2 className="text-2xl font-bold text-gray-900">My Files</h2>
+        <button
+          onClick={() => setShowFileUpload(true)}
+          className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md"
+        >
+          Upload File
+        </button>
+      </div>
 
-  const getStatusColor = (status) => {
-    const colors = {
-      implemented: 'bg-green-100 text-green-800',
-      in_progress: 'bg-blue-100 text-blue-800',
-      on_hold: 'bg-yellow-100 text-yellow-800',
-      yet_to_allocate: 'bg-gray-100 text-gray-800'
-    };
-    return colors[status] || 'bg-gray-100 text-gray-800';
-  };
+      {files.length === 0 ? (
+        <div className="text-center py-12">
+          <div className="mx-auto h-12 w-12 text-gray-400 text-4xl">📎</div>
+          <h3 className="mt-2 text-sm font-medium text-gray-900">No files uploaded</h3>
+          <p className="mt-1 text-sm text-gray-500">Get started by uploading prerequisite files in your projects.</p>
+        </div>
+      ) : (
+        <div className="bg-white shadow overflow-hidden sm:rounded-md">
+          <ul className="divide-y divide-gray-200">
+            {files.map((file) => (
+              <li key={file.id}>
+                <div className="px-4 py-4 hover:bg-gray-50">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center">
+                      <div className="flex-shrink-0 mr-4">
+                        <span className="text-2xl">
+                          {file.file_type === '.pdf' ? '📄' : 
+                           file.file_type.includes('doc') ? '📝' :
+                           file.file_type.includes('xls') ? '📊' :
+                           file.file_type.includes('image') || ['.jpg', '.jpeg', '.png'].includes(file.file_type) ? '🖼️' : '📎'}
+                        </span>
+                      </div>
+                      <div className="flex-1">
+                        <h4 className="text-lg font-medium text-gray-900">{file.filename}</h4>
+                        <div className="mt-1 text-sm text-gray-600">
+                          <p>Project: {file.projectName}</p>
+                          <p>Size: {Math.round(file.file_size / 1024)} KB</p>
+                          <p>Uploaded: {new Date(file.created_at).toLocaleDateString()}</p>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        // Download file
+                        const link = document.createElement('a');
+                        link.href = `${API}/download/${file.id}`;
+                        link.download = file.filename;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                      }}
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md"
+                    >
+                      Download
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
 
-  const getProjectModules = () => {
-    return project.modules.map(moduleId => {
-      return modules.find(m => m.id === moduleId);
-    }).filter(Boolean);
+  const renderCurrentView = () => {
+    switch (currentView) {
+      case 'overview':
+        return <OverviewView />;
+      case 'projects':
+        return <ProjectsView />;
+      case 'modules':
+        return <ModulesView />;
+      case 'users':
+        return <UsersView />;
+      case 'my-projects':
+        return <MyProjectsView />;
+      case 'files':
+        return <FilesView />;
+      default:
+        return <OverviewView />;
+    }
   };
 
   return (
-    <div className="bg-white shadow rounded-lg p-6">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-xl font-semibold text-gray-900">{project.name}</h3>
-        <span className={`px-3 py-1 text-sm font-medium rounded-full ${getStatusColor(project.status)}`}>
-          {project.status.replace('_', ' ')}
-        </span>
-      </div>
+    <div className="min-h-screen bg-gray-100">
+      <Navigation />
+      <main className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+        <div className="px-4 sm:px-0">
+          {renderCurrentView()}
+        </div>
+      </main>
+
+      {/* Modals */}
+      {showCreateProject && (
+        <CreateProjectModal
+          onClose={() => setShowCreateProject(false)}
+          onSubmit={handleCreateProject}
+          modules={modules}
+          users={users.filter(u => u.role === 'client')}
+        />
+      )}
       
-      <p className="text-gray-600 mb-4">{project.description}</p>
-
-      {/* Modules */}
-      <div className="mb-4">
-        <h4 className="text-lg font-medium text-gray-900 mb-2">Project Modules</h4>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {getProjectModules().map((module) => (
-            <div key={module.id} className="border rounded-lg p-4">
-              <h5 className="font-medium text-gray-900 mb-2">{module.name}</h5>
-              <p className="text-sm text-gray-600 mb-3">{module.description}</p>
-              <button
-                onClick={() => {
-                  setSelectedModule(module);
-                  setShowUploadModal(true);
-                }}
-                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-2 px-4 rounded-md"
-              >
-                Upload Prerequisites
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Subtasks Progress */}
-      {project.subtasks.length > 0 && (
-        <div>
-          <h4 className="text-lg font-medium text-gray-900 mb-2">Implementation Progress</h4>
-          <div className="space-y-2">
-            {project.subtasks.map((subtask, index) => (
-              <div key={index} className="flex items-center justify-between py-2 px-3 bg-gray-50 rounded">
-                <span className="text-sm text-gray-700">{subtask.name}</span>
-                <span className={`px-2 py-1 text-xs font-medium rounded ${
-                  subtask.completed ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                }`}>
-                  {subtask.completed ? 'Completed' : subtask.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+      {showCreateModule && (
+        <CreateModuleModal
+          onClose={() => setShowCreateModule(false)}
+          onSubmit={handleCreateModule}
+        />
       )}
 
-      {/* Upload Modal */}
-      {showUploadModal && selectedModule && (
+      {showFileUpload && (
         <FileUploadModal
-          module={selectedModule}
-          projectId={project.id}
           onClose={() => {
-            setShowUploadModal(false);
-            setSelectedModule(null);
+            setShowFileUpload(false);
+            setSelectedProject(null);
           }}
+          onUpload={handleFileUpload}
+          projects={projects}
+          modules={modules}
+          selectedProject={selectedProject}
         />
       )}
     </div>
   );
 };
 
-// File Upload Modal
-const FileUploadModal = ({ module, projectId, onClose }) => {
+// Modal Components
+const CreateProjectModal = ({ onClose, onSubmit, modules, users }) => {
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    client_id: '',
+    modules: []
+  });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSubmit(formData);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center">
+      <div className="bg-white rounded-lg shadow-xl p-6 m-4 max-w-md w-full">
+        <h3 className="text-lg font-medium text-gray-900 mb-4">Create New Project</h3>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <input
+            type="text"
+            placeholder="Project Name"
+            required
+            className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            value={formData.name}
+            onChange={(e) => setFormData({...formData, name: e.target.value})}
+          />
+          <textarea
+            placeholder="Description"
+            required
+            className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            rows="3"
+            value={formData.description}
+            onChange={(e) => setFormData({...formData, description: e.target.value})}
+          />
+          <select
+            required
+            className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            value={formData.client_id}
+            onChange={(e) => setFormData({...formData, client_id: e.target.value})}
+          >
+            <option value="">Select Client</option>
+            {users.map(user => (
+              <option key={user.id} value={user.id}>{user.full_name}</option>
+            ))}
+          </select>
+          <div className="flex justify-end space-x-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="py-2 px-4 border border-gray-300 rounded-md text-gray-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="py-2 px-4 bg-indigo-600 text-white rounded-md"
+            >
+              Create
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const CreateModuleModal = ({ onClose, onSubmit }) => {
+  const [formData, setFormData] = useState({
+    name: '',
+    description: ''
+  });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSubmit(formData);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center">
+      <div className="bg-white rounded-lg shadow-xl p-6 m-4 max-w-md w-full">
+        <h3 className="text-lg font-medium text-gray-900 mb-4">Create New Module</h3>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <input
+            type="text"
+            placeholder="Module Name"
+            required
+            className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            value={formData.name}
+            onChange={(e) => setFormData({...formData, name: e.target.value})}
+          />
+          <textarea
+            placeholder="Description"
+            required
+            className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            rows="3"
+            value={formData.description}
+            onChange={(e) => setFormData({...formData, description: e.target.value})}
+          />
+          <div className="flex justify-end space-x-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="py-2 px-4 border border-gray-300 rounded-md text-gray-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="py-2 px-4 bg-indigo-600 text-white rounded-md"
+            >
+              Create
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const FileUploadModal = ({ onClose, onUpload, projects, modules, selectedProject }) => {
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [uploadedFiles, setUploadedFiles] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState(selectedProject?.id || '');
+  const [selectedModuleId, setSelectedModuleId] = useState(selectedProject?.selectedModule?.id || '');
 
   const handleDrag = (e) => {
     e.preventDefault();
@@ -1213,7 +1109,6 @@ const FileUploadModal = ({ module, projectId, onClose }) => {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       handleFiles(e.dataTransfer.files);
     }
@@ -1228,50 +1123,43 @@ const FileUploadModal = ({ module, projectId, onClose }) => {
 
   const handleFiles = async (files) => {
     setUploading(true);
-    
     for (let file of files) {
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('project_id', projectId);
-        formData.append('module_id', module.id);
-
-        const response = await axios.post(`${API}/upload`, formData, {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
-        });
-
-        setUploadedFiles(prev => [...prev, {
-          name: file.name,
-          size: file.size,
-          success: true
-        }]);
-      } catch (error) {
-        console.error('Upload failed:', error);
-        setUploadedFiles(prev => [...prev, {
-          name: file.name,
-          size: file.size,
-          success: false,
-          error: error.response?.data?.detail || 'Upload failed'
-        }]);
-      }
+      await onUpload(file, selectedProjectId, selectedModuleId);
     }
-    
     setUploading(false);
+    onClose();
   };
 
   return (
     <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center">
       <div className="bg-white rounded-lg shadow-xl p-6 m-4 max-w-md w-full">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">
-          Upload Prerequisites for {module.name}
-        </h3>
+        <h3 className="text-lg font-medium text-gray-900 mb-4">Upload Files</h3>
         
-        <div className="mb-4">
-          <p className="text-sm text-gray-600">
-            Supported formats: XLS, XLSX, PDF, DOC, DOCX, JPG, PNG
-          </p>
+        <div className="mb-4 space-y-3">
+          <select
+            value={selectedProjectId}
+            onChange={(e) => setSelectedProjectId(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            required
+          >
+            <option value="">Select Project</option>
+            {projects.map(project => (
+              <option key={project.id} value={project.id}>{project.name}</option>
+            ))}
+          </select>
+          
+          {selectedProjectId && (
+            <select
+              value={selectedModuleId}
+              onChange={(e) => setSelectedModuleId(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            >
+              <option value="">Select Module (Optional)</option>
+              {modules.map(module => (
+                <option key={module.id} value={module.id}>{module.name}</option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div
@@ -1283,21 +1171,11 @@ const FileUploadModal = ({ module, projectId, onClose }) => {
           onDragOver={handleDrag}
           onDrop={handleDrop}
         >
+          <div className="text-4xl mb-4">📎</div>
           <div className="mb-4">
-            <svg className="mx-auto h-12 w-12 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48">
-              <path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <p className="text-lg font-medium text-gray-900">Drop files here or click to select</p>
+            <p className="text-sm text-gray-600">Supports: XLS, XLSX, PDF, DOC, DOCX, JPG, PNG</p>
           </div>
-          
-          <div className="mb-4">
-            <p className="text-lg font-medium text-gray-900">
-              Drop files here or click to select
-            </p>
-            <p className="text-sm text-gray-600">
-              You can upload multiple files at once
-            </p>
-          </div>
-          
           <input
             type="file"
             multiple
@@ -1315,307 +1193,19 @@ const FileUploadModal = ({ module, projectId, onClose }) => {
         </div>
 
         {uploading && (
-          <div className="mt-4">
-            <div className="text-sm text-gray-600 mb-2">Uploading...</div>
-            <div className="w-full bg-gray-200 rounded-full h-2">
-              <div className="bg-indigo-600 h-2 rounded-full animate-pulse"></div>
-            </div>
-          </div>
-        )}
-
-        {uploadedFiles.length > 0 && (
-          <div className="mt-4">
-            <h4 className="text-sm font-medium text-gray-900 mb-2">Upload Results</h4>
-            <div className="space-y-2">
-              {uploadedFiles.map((file, index) => (
-                <div key={index} className={`text-sm p-2 rounded ${
-                  file.success ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'
-                }`}>
-                  <div className="flex items-center justify-between">
-                    <span>{file.name}</span>
-                    <span>{file.success ? '✓' : '✗'}</span>
-                  </div>
-                  {file.error && (
-                    <div className="text-xs mt-1">{file.error}</div>
-                  )}
-                </div>
-              ))}
-            </div>
+          <div className="mt-4 text-center">
+            <div className="text-sm text-gray-600">Uploading...</div>
           </div>
         )}
 
         <div className="flex justify-end mt-6">
           <button
             onClick={onClose}
-            className="py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+            className="py-2 px-4 border border-gray-300 rounded-md text-gray-700"
           >
             Close
           </button>
         </div>
-      </div>
-    </div>
-  );
-};
-
-// Files Component (for Client)
-const Files = () => {
-  const [files, setFiles] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [modules, setModules] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      const [projectsRes, modulesRes] = await Promise.all([
-        axios.get(`${API}/projects`),
-        axios.get(`${API}/modules`)
-      ]);
-      
-      setProjects(projectsRes.data);
-      setModules(modulesRes.data);
-
-      // Fetch files for all projects
-      const allFiles = [];
-      for (const project of projectsRes.data) {
-        try {
-          const filesRes = await axios.get(`${API}/files/${project.id}`);
-          allFiles.push(...filesRes.data.map(file => ({
-            ...file,
-            projectName: project.name
-          })));
-        } catch (error) {
-          console.error(`Failed to fetch files for project ${project.id}:`, error);
-        }
-      }
-      
-      setFiles(allFiles);
-      setLoading(false);
-    } catch (error) {
-      console.error('Failed to fetch data:', error);
-      setLoading(false);
-    }
-  };
-
-  const handleDownload = async (fileId, filename) => {
-    try {
-      const response = await axios.get(`${API}/download/${fileId}`, {
-        responseType: 'blob'
-      });
-      
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', filename);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    } catch (error) {
-      console.error('Download failed:', error);
-    }
-  };
-
-  const getModuleName = (moduleId) => {
-    const module = modules.find(m => m.id === moduleId);
-    return module ? module.name : 'Unknown Module';
-  };
-
-  const formatFileSize = (bytes) => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
-
-  const getFileIcon = (fileType) => {
-    const icons = {
-      '.pdf': '📄',
-      '.doc': '📝',
-      '.docx': '📝',
-      '.xls': '📊',
-      '.xlsx': '📊',
-      '.jpg': '🖼️',
-      '.jpeg': '🖼️',
-      '.png': '🖼️'
-    };
-    return icons[fileType] || '📎';
-  };
-
-  if (loading) {
-    return <div className="p-8">Loading your files...</div>;
-  }
-
-  return (
-    <div className="p-8">
-      <h2 className="text-3xl font-bold text-gray-900 mb-8">My Files</h2>
-
-      {files.length === 0 ? (
-        <div className="text-center py-12">
-          <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-          </svg>
-          <h3 className="mt-2 text-sm font-medium text-gray-900">No files uploaded</h3>
-          <p className="mt-1 text-sm text-gray-500">Get started by uploading prerequisite files in your projects.</p>
-        </div>
-      ) : (
-        <div className="bg-white shadow overflow-hidden sm:rounded-md">
-          <ul className="divide-y divide-gray-200">
-            {files.map((file) => (
-              <li key={file.id}>
-                <div className="px-4 py-4 hover:bg-gray-50">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center">
-                      <div className="flex-shrink-0 mr-4">
-                        <span className="text-2xl">{getFileIcon(file.file_type)}</span>
-                      </div>
-                      <div className="flex-1">
-                        <h4 className="text-lg font-medium text-gray-900">{file.filename}</h4>
-                        <div className="mt-1 text-sm text-gray-600">
-                          <p>Project: {file.projectName}</p>
-                          {file.module_id && (
-                            <p>Module: {getModuleName(file.module_id)}</p>
-                          )}
-                          <p>Size: {formatFileSize(file.file_size)}</p>
-                          <p>Uploaded: {new Date(file.created_at).toLocaleDateString()}</p>
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => handleDownload(file.id, file.filename)}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md"
-                    >
-                      Download
-                    </button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-};
-
-// My Tasks Component (for Implementation Engineer)
-const MyTasks = () => {
-  const { user } = useAuth();
-  const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchProjects();
-  }, []);
-
-  const fetchProjects = async () => {
-    try {
-      const response = await axios.get(`${API}/projects`);
-      // Filter projects where user is assigned to subtasks
-      const assignedProjects = response.data.filter(project => 
-        project.subtasks.some(subtask => subtask.assigned_to === user.id)
-      );
-      setProjects(assignedProjects);
-      setLoading(false);
-    } catch (error) {
-      console.error('Failed to fetch projects:', error);
-      setLoading(false);
-    }
-  };
-
-  const updateTaskStatus = async (projectId, subtaskId, status) => {
-    try {
-      await axios.put(`${API}/projects/${projectId}/subtasks/${subtaskId}`, null, {
-        params: { status }
-      });
-      fetchProjects(); // Refresh data
-    } catch (error) {
-      console.error('Failed to update task status:', error);
-    }
-  };
-
-  if (loading) {
-    return <div className="p-8">Loading your tasks...</div>;
-  }
-
-  return (
-    <div className="p-8">
-      <h2 className="text-3xl font-bold text-gray-900 mb-8">My Tasks</h2>
-
-      {projects.length === 0 ? (
-        <div className="text-center py-12">
-          <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-          </svg>
-          <h3 className="mt-2 text-sm font-medium text-gray-900">No tasks assigned</h3>
-          <p className="mt-1 text-sm text-gray-500">Tasks will appear here when a project manager assigns them to you.</p>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {projects.map((project) => (
-            <TaskProjectCard
-              key={project.id}
-              project={project}
-              userId={user.id}
-              onStatusUpdate={updateTaskStatus}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
-
-// Task Project Card Component
-const TaskProjectCard = ({ project, userId, onStatusUpdate }) => {
-  const userTasks = project.subtasks.filter(subtask => subtask.assigned_to === userId);
-
-  const getStatusColor = (status) => {
-    const colors = {
-      data_migration: 'bg-yellow-100 text-yellow-800',
-      setup: 'bg-blue-100 text-blue-800',
-      verification: 'bg-purple-100 text-purple-800',
-      training: 'bg-indigo-100 text-indigo-800',
-      live: 'bg-green-100 text-green-800'
-    };
-    return colors[status] || 'bg-gray-100 text-gray-800';
-  };
-
-  return (
-    <div className="bg-white shadow rounded-lg p-6">
-      <h3 className="text-xl font-semibold text-gray-900 mb-4">{project.name}</h3>
-      <p className="text-gray-600 mb-4">{project.description}</p>
-
-      <div className="space-y-3">
-        {userTasks.map((task, index) => (
-          <div key={index} className="flex items-center justify-between p-4 border rounded-lg">
-            <div className="flex-1">
-              <h4 className="font-medium text-gray-900">{task.name}</h4>
-              <p className="text-sm text-gray-500 mt-1">
-                Created: {new Date(task.created_at).toLocaleDateString()}
-              </p>
-            </div>
-            <div className="flex items-center space-x-4">
-              <select
-                value={task.status}
-                onChange={(e) => onStatusUpdate(project.id, task.id, e.target.value)}
-                className="border-gray-300 rounded-md text-sm focus:ring-indigo-500 focus:border-indigo-500"
-              >
-                <option value="data_migration">Data Migration</option>
-                <option value="setup">Setup</option>
-                <option value="verification">Verification</option>
-                <option value="training">Training</option>
-                <option value="live">Live</option>
-              </select>
-              <span className={`px-3 py-1 text-xs font-medium rounded-full ${getStatusColor(task.status)}`}>
-                {task.status.replace('_', ' ')}
-              </span>
-            </div>
-          </div>
-        ))}
       </div>
     </div>
   );
@@ -1654,7 +1244,7 @@ const AuthConsumer = ({ showRegister, setShowRegister }) => {
     );
   }
 
-  return <MainApp />;
+  return <Dashboard />;
 };
 
 export default App;
