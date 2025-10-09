@@ -283,8 +283,7 @@ metadata:
 test_plan:
   current_focus:
     - "File Upload System"
-  stuck_tasks: 
-    - "User Registration Backend Issues"
+  stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
