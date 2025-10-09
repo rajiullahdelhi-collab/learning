@@ -202,9 +202,13 @@ async def login(user_data: UserLogin):
     if "hashed_password" not in user:
         raise HTTPException(status_code=500, detail="User account corrupted. Please contact administrator.")
     
-    # Verify password
+    # Verify password (handle both bcrypt and SHA-256 fallback)
     if not verify_password(user_data.password, user["hashed_password"]):
-        raise HTTPException(status_code=401, detail="Incorrect username or password")
+        # Try SHA-256 fallback for compatibility
+        import hashlib
+        sha256_hash = hashlib.sha256(user_data.password.encode()).hexdigest()
+        if user["hashed_password"] != sha256_hash:
+            raise HTTPException(status_code=401, detail="Incorrect username or password")
     
     # Create JWT token
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
