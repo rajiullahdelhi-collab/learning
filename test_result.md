@@ -285,9 +285,8 @@ metadata:
 
 test_plan:
   current_focus:
-    - "File Upload System"
-  stuck_tasks: 
-    - "File Upload System"
+    - "All backend systems tested and working"
+  stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
