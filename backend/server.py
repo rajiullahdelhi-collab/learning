@@ -152,7 +152,10 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     user = await db.users.find_one({"username": username})
     if user is None:
         raise credentials_exception
-    return User(**user)
+    
+    # Create user object without hashed_password
+    user_data_clean = {k: v for k, v in user.items() if k != "hashed_password"}
+    return User(**user_data_clean)
 
 # Authentication endpoints
 @api_router.post("/auth/register", response_model=User)
