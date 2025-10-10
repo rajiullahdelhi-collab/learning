@@ -25,13 +25,18 @@ const App = () => {
 
   const checkAuthStatus = async () => {
     const token = localStorage.getItem('token');
+    console.log('Checking auth status, token:', token ? 'exists' : 'not found');
+    
     if (token) {
       try {
+        axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
         const response = await axios.get(`${API}/me`);
+        console.log('User info fetched:', response.data);
         setUser(response.data);
       } catch (error) {
-        localStorage.removeItem('token');
         console.error('Auth check failed:', error);
+        localStorage.removeItem('token');
+        delete axios.defaults.headers.common['Authorization'];
       }
     }
     setLoading(false);
