@@ -106,11 +106,14 @@ const LoginForm = ({ onSwitchToRegister, onLogin }) => {
     setError('');
     setLoading(true);
 
+    console.log('Form submitted with:', username, password);
     const result = await onLogin(username, password);
+    console.log('Login result:', result);
     
     if (!result.success) {
       setError(result.error);
     }
+    // Note: No need to handle success case here since App component will re-render when user state changes
     
     setLoading(false);
   };
