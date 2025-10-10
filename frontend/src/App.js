@@ -39,13 +39,20 @@ const App = () => {
 
   const login = async (username, password) => {
     try {
+      console.log('Attempting login for:', username);
       const response = await axios.post(`${API}/auth/login`, { username, password });
+      console.log('Login response:', response.data);
+      
       const { access_token, user: userData } = response.data;
       
       localStorage.setItem('token', access_token);
+      axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
       setUser(userData);
+      
+      console.log('User set successfully:', userData);
       return { success: true };
     } catch (error) {
+      console.error('Login error:', error);
       return { success: false, error: error.response?.data?.detail || 'Login failed' };
     }
   };
