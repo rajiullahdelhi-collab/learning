@@ -77,6 +77,7 @@ const App = () => {
   };
 
   if (loading) {
+    console.log('App loading state...');
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center">
         <div className="text-xl text-gray-600">Loading...</div>
@@ -84,7 +85,10 @@ const App = () => {
     );
   }
 
+  console.log('Current user state:', user);
+
   if (!user) {
+    console.log('No user, showing auth forms');
     return showRegister ? (
       <RegisterForm onSwitchToLogin={() => setShowRegister(false)} onRegister={register} />
     ) : (
@@ -92,6 +96,7 @@ const App = () => {
     );
   }
 
+  console.log('User authenticated, showing dashboard for:', user.username, user.role);
   return <Dashboard user={user} onLogout={logout} />;
 };
 
