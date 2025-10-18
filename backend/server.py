@@ -500,6 +500,59 @@ async def get_project(project_id: str, current_user: User = Depends(get_current_
     
     return Project(**project)
 
+@api_router.get("/projects/{project_id}/details")
+async def get_project_details(project_id: str, current_user: User = Depends(get_current_user)):
+    """Get detailed project information including modules and progress"""
+    project = await db.projects.find_one({"id": project_id})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Check access permissions
+    if (current_user.role == "client" and project["client_id"] != current_user.id) or \
+       (current_user.role == "implementation_engineer" and current_user.id not in project.get("assigned_engineers", [])):
+        raise HTTPException(status_code=403, detail="Access forbidden")
+    
+    # Get modules with sub-modules
+    module_details = []
+    for module_id in project.get("modules", []):
+        module = await db.modules.find_one({"id": module_id})
+        if module:
+            # Calculate module progress
+            sub_modules = module.get("sub_modules", [])
+            total_tasks = len(sub_modules)
+            completed_tasks = sum(1 for sm in sub_modules if sm.get("status") == "completed")
+            module_progress = (completed_tasks / total_tasks * 100) if total_tasks > 0 else 0
+            
+            module_details.append({
+                "id": module["id"],
+                "name": module["name"],
+                "description": module["description"],
+                "progress": module_progress,
+                "sub_modules": sub_modules
+            })
+    
+    # Calculate overall progress
+    total_tasks = sum(len(m["sub_modules"]) for m in module_details)
+    completed_tasks = sum(
+        sum(1 for sm in m["sub_modules"] if sm.get("status") == "completed")
+        for m in module_details
+    )
+    overall_progress = (completed_tasks / total_tasks * 100) if total_tasks > 0 else 0
+    
+    # Update project progress
+    await db.projects.update_one(
+        {"id": project_id},
+        {"$set": {"overall_progress": overall_progress}}
+    )
+    
+    return {
+        "project": Project(**project),
+        "modules": module_details,
+        "overall_progress": overall_progress,
+        "manager_name": project.get("project_manager_name", "Not Assigned"),
+        "engineer_names": project.get("assigned_engineer_names", [])
+    }
+
 @api_router.put("/projects/{project_id}/status")
 async def update_project_status(project_id: str, status_update: StatusUpdate, current_user: User = Depends(get_current_user)):
     if current_user.role not in ["project_manager", "implementation_engineer"]:
