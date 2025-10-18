@@ -458,101 +458,273 @@ const Dashboard = ({ user, onLogout }) => {
   );
 };
 
-// Dashboard View
-const DashboardView = ({ user, data }) => (
-  <div className="space-y-6">
-    <h2 className="text-3xl font-bold text-gray-900">Welcome, {user.full_name}!</h2>
-    
-    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-      <div className="bg-white overflow-hidden shadow rounded-lg">
-        <div className="p-5">
-          <div className="flex items-center">
-            <div className="flex-shrink-0">
-              <div className="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center text-white">📋</div>
-            </div>
-            <div className="ml-5 w-0 flex-1">
-              <dt className="text-sm font-medium text-gray-500 truncate">Projects</dt>
-              <dd className="text-lg font-medium text-gray-900">{data.projects?.length || 0}</dd>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {user.role !== 'client' && (
-        <div className="bg-white overflow-hidden shadow rounded-lg">
-          <div className="p-5">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center text-white">⚙️</div>
-              </div>
-              <div className="ml-5 w-0 flex-1">
-                <dt className="text-sm font-medium text-gray-500 truncate">Modules</dt>
-                <dd className="text-lg font-medium text-gray-900">{data.modules?.length || 0}</dd>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
+// Dashboard View - Updated with correct stats and functional buttons
+const DashboardView = ({ user, data, setShowCreateProject, setShowCreateModule, setShowCreateUser, setCurrentView }) => {
+  return (
+    <div className="space-y-6">
+      <h2 className="text-3xl font-bold text-gray-900">Welcome, {user.full_name}!</h2>
+      
+      {/* Project Manager Dashboard */}
       {user.role === 'project_manager' && (
-        <div className="bg-white overflow-hidden shadow rounded-lg">
-          <div className="p-5">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="w-8 h-8 bg-purple-500 rounded-md flex items-center justify-center text-white">👥</div>
+        <>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="bg-white overflow-hidden shadow rounded-lg">
+              <div className="p-5">
+                <div className="flex items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center text-white">📋</div>
+                  </div>
+                  <div className="ml-5 w-0 flex-1">
+                    <dt className="text-sm font-medium text-gray-500 truncate">Total Projects</dt>
+                    <dd className="text-lg font-medium text-gray-900">{data.stats?.total_projects || 0}</dd>
+                  </div>
+                </div>
               </div>
-              <div className="ml-5 w-0 flex-1">
-                <dt className="text-sm font-medium text-gray-500 truncate">Users</dt>
-                <dd className="text-lg font-medium text-gray-900">{data.users?.length || 0}</dd>
+            </div>
+
+            <div className="bg-white overflow-hidden shadow rounded-lg">
+              <div className="p-5">
+                <div className="flex items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center text-white">✅</div>
+                  </div>
+                  <div className="ml-5 w-0 flex-1">
+                    <dt className="text-sm font-medium text-gray-500 truncate">Completed Projects</dt>
+                    <dd className="text-lg font-medium text-gray-900">{data.stats?.completed_projects || 0}</dd>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white overflow-hidden shadow rounded-lg">
+              <div className="p-5">
+                <div className="flex items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-8 h-8 bg-yellow-500 rounded-md flex items-center justify-center text-white">⏳</div>
+                  </div>
+                  <div className="ml-5 w-0 flex-1">
+                    <dt className="text-sm font-medium text-gray-500 truncate">Pending Projects</dt>
+                    <dd className="text-lg font-medium text-gray-900">{data.stats?.pending_projects || 0}</dd>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white overflow-hidden shadow rounded-lg">
+              <div className="p-5">
+                <div className="flex items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-8 h-8 bg-purple-500 rounded-md flex items-center justify-center text-white">👥</div>
+                  </div>
+                  <div className="ml-5 w-0 flex-1">
+                    <dt className="text-sm font-medium text-gray-500 truncate">Users</dt>
+                    <dd className="text-lg font-medium text-gray-900">{data.stats?.total_users || 0}</dd>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+
+          <div className="bg-white shadow rounded-lg">
+            <div className="px-6 py-4">
+              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Quick Actions</h3>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <button 
+                  onClick={() => setShowCreateProject(true)}
+                  className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700"
+                >
+                  Create Project
+                </button>
+                <button 
+                  onClick={() => setShowCreateModule(true)}
+                  className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700"
+                >
+                  Create Module
+                </button>
+                <button 
+                  onClick={() => setCurrentView('users')}
+                  className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-purple-600 hover:bg-purple-700"
+                >
+                  Manage Users
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Client Dashboard */}
+      {user.role === 'client' && (
+        <>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+            <div className="bg-white overflow-hidden shadow rounded-lg">
+              <div className="p-5">
+                <div className="flex items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center text-white">📋</div>
+                  </div>
+                  <div className="ml-5 w-0 flex-1">
+                    <dt className="text-sm font-medium text-gray-500 truncate">My Projects</dt>
+                    <dd className="text-lg font-medium text-gray-900">{data.stats?.total_projects || 0}</dd>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white overflow-hidden shadow rounded-lg">
+              <div className="p-5">
+                <div className="flex items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center text-white">✅</div>
+                  </div>
+                  <div className="ml-5 w-0 flex-1">
+                    <dt className="text-sm font-medium text-gray-500 truncate">Completed</dt>
+                    <dd className="text-lg font-medium text-gray-900">{data.stats?.completed_projects || 0}</dd>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white overflow-hidden shadow rounded-lg">
+              <div className="p-5">
+                <div className="flex items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-8 h-8 bg-yellow-500 rounded-md flex items-center justify-center text-white">⏳</div>
+                  </div>
+                  <div className="ml-5 w-0 flex-1">
+                    <dt className="text-sm font-medium text-gray-500 truncate">In Progress</dt>
+                    <dd className="text-lg font-medium text-gray-900">{data.stats?.in_progress_projects || 0}</dd>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Project Details for Client */}
+          {data.stats?.project_details && data.stats.project_details.length > 0 && (
+            <div className="bg-white shadow rounded-lg">
+              <div className="px-6 py-4">
+                <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">My Projects Details</h3>
+                <div className="space-y-4">
+                  {data.stats.project_details.map((project) => (
+                    <div key={project.id} className="border-l-4 border-blue-500 pl-4 py-2">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <h4 className="text-md font-semibold text-gray-900">{project.name}</h4>
+                          <p className="text-sm text-gray-600 mt-1">Manager: {project.manager}</p>
+                          <p className="text-sm text-gray-600">Engineers: {project.engineers.join(', ') || 'Not Assigned'}</p>
+                        </div>
+                        <div className="text-right">
+                          <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                            project.status === 'completed' ? 'bg-green-100 text-green-800' :
+                            project.status === 'in_progress' ? 'bg-yellow-100 text-yellow-800' :
+                            'bg-gray-100 text-gray-800'
+                          }`}>
+                            {project.status.replace('_', ' ')}
+                          </span>
+                          <p className="text-sm text-gray-600 mt-2">Progress: {project.progress.toFixed(0)}%</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white shadow rounded-lg">
+            <div className="px-6 py-4">
+              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Quick Actions</h3>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <button 
+                  onClick={() => setCurrentView('my-projects')}
+                  className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
+                >
+                  View My Projects
+                </button>
+                <button 
+                  onClick={() => setCurrentView('files')}
+                  className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-yellow-600 hover:bg-yellow-700"
+                >
+                  Upload Files
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Implementation Engineer Dashboard */}
+      {user.role === 'implementation_engineer' && (
+        <>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+            <div className="bg-white overflow-hidden shadow rounded-lg">
+              <div className="p-5">
+                <div className="flex items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center text-white">📋</div>
+                  </div>
+                  <div className="ml-5 w-0 flex-1">
+                    <dt className="text-sm font-medium text-gray-500 truncate">Assigned Projects</dt>
+                    <dd className="text-lg font-medium text-gray-900">{data.stats?.total_projects || 0}</dd>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white overflow-hidden shadow rounded-lg">
+              <div className="p-5">
+                <div className="flex items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center text-white">✅</div>
+                  </div>
+                  <div className="ml-5 w-0 flex-1">
+                    <dt className="text-sm font-medium text-gray-500 truncate">Completed</dt>
+                    <dd className="text-lg font-medium text-gray-900">{data.stats?.completed_projects || 0}</dd>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white overflow-hidden shadow rounded-lg">
+              <div className="p-5">
+                <div className="flex items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-8 h-8 bg-yellow-500 rounded-md flex items-center justify-center text-white">⏳</div>
+                  </div>
+                  <div className="ml-5 w-0 flex-1">
+                    <dt className="text-sm font-medium text-gray-500 truncate">In Progress</dt>
+                    <dd className="text-lg font-medium text-gray-900">{data.stats?.in_progress_projects || 0}</dd>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white shadow rounded-lg">
+            <div className="px-6 py-4">
+              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Quick Actions</h3>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <button 
+                  onClick={() => setCurrentView('my-projects')}
+                  className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700"
+                >
+                  My Projects
+                </button>
+                <button 
+                  onClick={() => setCurrentView('tasks')}
+                  className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
+                >
+                  My Tasks
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
       )}
     </div>
-
-    <div className="bg-white shadow rounded-lg">
-      <div className="px-6 py-4">
-        <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Quick Actions</h3>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {user.role === 'project_manager' && (
-            <>
-              <button className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700">
-                Create Project
-              </button>
-              <button className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700">
-                Create Module
-              </button>
-              <button className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-purple-600 hover:bg-purple-700">
-                Manage Users
-              </button>
-            </>
-          )}
-          {user.role === 'client' && (
-            <>
-              <button className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
-                View My Projects
-              </button>
-              <button className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-yellow-600 hover:bg-yellow-700">
-                Upload Files
-              </button>
-            </>
-          )}
-          {user.role === 'implementation_engineer' && (
-            <>
-              <button className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700">
-                My Tasks
-              </button>
-              <button className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
-                Update Progress
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  </div>
-);
+  );
+};
 
 // Projects View 
 const ProjectsView = ({ user, data, onRefresh, setShowCreateProject }) => (
