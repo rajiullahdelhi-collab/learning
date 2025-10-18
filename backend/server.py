@@ -434,10 +434,20 @@ async def create_project(project_data: ProjectCreate, current_user: User = Depen
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
     
+    # Get engineer names
+    engineer_names = []
+    for eng_id in project_data.assigned_engineers:
+        engineer = await db.users.find_one({"id": eng_id})
+        if engineer:
+            engineer_names.append(engineer["full_name"])
+    
     project_dict = project_data.dict()
     project_dict["project_manager_id"] = current_user.id
+    project_dict["project_manager_name"] = current_user.full_name
     project_dict["client_name"] = client["full_name"]
-    project_dict["status"] = "yet_to_allocate"
+    project_dict["assigned_engineer_names"] = engineer_names
+    project_dict["status"] = "pending"
+    project_dict["overall_progress"] = 0.0
     project_obj = Project(**project_dict)
     
     await db.projects.insert_one(project_obj.dict())
