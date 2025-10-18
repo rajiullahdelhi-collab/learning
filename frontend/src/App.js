@@ -1159,15 +1159,12 @@ const TaskItem = ({ task, moduleId, onStatusUpdate, userRole }) => {
   );
 };
 
-const TasksView = ({ user, data, onRefresh }) => (
-  <div className="space-y-6">
-    <h2 className="text-3xl font-bold text-gray-900">My Tasks</h2>
-    <div className="text-center py-12">
-      <h3 className="mt-2 text-sm font-medium text-gray-900">Feature coming soon</h3>
-      <p className="mt-1 text-sm text-gray-500">Your assigned tasks will appear here.</p>
-    </div>
-  </div>
-);
+// Tasks View for Implementation Engineers
+const TasksView = ({ user, data, onRefresh }) => {
+  return (
+    <MyProjectsView user={user} data={data} onRefresh={onRefresh} />
+  );
+};
 
 const FilesView = ({ user, data, onRefresh }) => (
   <div className="space-y-6">
