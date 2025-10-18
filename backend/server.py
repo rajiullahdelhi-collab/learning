@@ -399,16 +399,39 @@ async def add_sub_module(module_id: str, sub_module_data: SubModuleCreate, curre
 async def update_sub_module_status(
     module_id: str, 
     sub_module_id: str, 
-    status_update: StatusUpdate,
+    status_update: TaskStatusUpdate,
     current_user: User = Depends(get_current_user)
 ):
     if current_user.role not in ["implementation_engineer", "client"]:
         raise HTTPException(status_code=403, detail="Access forbidden")
     
+    # Update sub-module status and remarks
     await db.modules.update_one(
         {"id": module_id, "sub_modules.id": sub_module_id},
-        {"$set": {"sub_modules.$.status": status_update.status}}
+        {"$set": {
+            "sub_modules.$.status": status_update.status,
+            "sub_modules.$.remarks": status_update.remarks,
+            "sub_modules.$.updated_at": datetime.now(timezone.utc).isoformat()
+        }}
     )
+    
+    # Calculate module progress
+    module = await db.modules.find_one({"id": module_id})
+    if module and module.get("sub_modules"):
+        sub_modules = module["sub_modules"]
+        total = len(sub_modules)
+        completed = sum(1 for sm in sub_modules if sm.get("status") == "completed")
+        progress = (completed / total) * 100 if total > 0 else 0
+        
+        await db.modules.update_one(
+            {"id": module_id},
+            {"$set": {"progress_percentage": progress}}
+        )
+    
+    # Check if module is completed and send notification
+    if status_update.status == "completed":
+        # TODO: Add email notification logic here
+        pass
     
     return {"message": "Sub-module status updated successfully"}
 
