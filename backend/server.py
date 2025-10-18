@@ -96,13 +96,14 @@ class SubModule(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: Optional[datetime] = None
 
-# Enhanced Module Model with Sub-modules
+# Enhanced Module Model with Sub-modules and progress tracking
 class Module(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     description: str
     sub_modules: List[SubModule] = []
     created_by: str
+    progress_percentage: float = 0.0
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class ModuleCreate(BaseModel):
