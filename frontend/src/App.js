@@ -887,15 +887,277 @@ const UsersView = ({ user, data, onRefresh, setShowCreateUser }) => (
 );
 
 // Placeholder views for other roles
-const MyProjectsView = ({ user, data, onRefresh }) => (
-  <div className="space-y-6">
-    <h2 className="text-3xl font-bold text-gray-900">My Projects</h2>
-    <div className="text-center py-12">
-      <h3 className="mt-2 text-sm font-medium text-gray-900">Feature coming soon</h3>
-      <p className="mt-1 text-sm text-gray-500">Your assigned projects will appear here.</p>
+// My Projects View with detailed module and task information
+const MyProjectsView = ({ user, data, onRefresh }) => {
+  const [selectedProject, setSelectedProject] = useState(null);
+  const [projectDetails, setProjectDetails] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const fetchProjectDetails = async (projectId) => {
+    setLoading(true);
+    try {
+      const response = await axios.get(`${API}/projects/${projectId}/details`);
+      setProjectDetails(response.data);
+    } catch (error) {
+      console.error('Failed to fetch project details:', error);
+      alert('Failed to load project details');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleProjectClick = async (project) => {
+    setSelectedProject(project);
+    await fetchProjectDetails(project.id);
+  };
+
+  const handleStatusUpdate = async (moduleId, subModuleId, status, remarks) => {
+    try {
+      await axios.put(`${API}/modules/${moduleId}/sub-modules/${subModuleId}/status`, {
+        status,
+        remarks
+      });
+      alert('Status updated successfully!');
+      // Refresh project details
+      await fetchProjectDetails(selectedProject.id);
+      onRefresh();
+    } catch (error) {
+      alert('Failed to update status');
+    }
+  };
+
+  if (selectedProject && projectDetails) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center space-x-4">
+          <button 
+            onClick={() => {
+              setSelectedProject(null);
+              setProjectDetails(null);
+            }}
+            className="text-indigo-600 hover:text-indigo-800"
+          >
+            ← Back to Projects
+          </button>
+        </div>
+
+        <div className="bg-white shadow rounded-lg p-6">
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">{projectDetails.project.name}</h2>
+          <p className="text-gray-600 mb-4">{projectDetails.project.description}</p>
+          
+          <div className="grid grid-cols-2 gap-4 mb-6">
+            <div>
+              <p className="text-sm text-gray-600">Project Manager</p>
+              <p className="font-medium">{projectDetails.manager_name}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600">Implementation Engineers</p>
+              <p className="font-medium">{projectDetails.engineer_names.join(', ') || 'Not Assigned'}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600">Status</p>
+              <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                projectDetails.project.status === 'completed' ? 'bg-green-100 text-green-800' :
+                projectDetails.project.status === 'in_progress' ? 'bg-yellow-100 text-yellow-800' :
+                'bg-gray-100 text-gray-800'
+              }`}>
+                {projectDetails.project.status.replace('_', ' ')}
+              </span>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600">Overall Progress</p>
+              <div className="flex items-center space-x-2">
+                <div className="flex-1 bg-gray-200 rounded-full h-2">
+                  <div 
+                    className="bg-green-600 h-2 rounded-full" 
+                    style={{width: `${projectDetails.overall_progress}%`}}
+                  ></div>
+                </div>
+                <span className="font-medium">{projectDetails.overall_progress.toFixed(0)}%</span>
+              </div>
+            </div>
+          </div>
+
+          <h3 className="text-xl font-semibold text-gray-900 mb-4">Modules & Tasks</h3>
+          
+          {projectDetails.modules.length === 0 ? (
+            <p className="text-gray-500 text-center py-8">No modules assigned to this project yet.</p>
+          ) : (
+            <div className="space-y-6">
+              {projectDetails.modules.map((module) => (
+                <div key={module.id} className="border border-gray-200 rounded-lg p-4">
+                  <div className="flex justify-between items-start mb-4">
+                    <div>
+                      <h4 className="text-lg font-semibold text-gray-900">{module.name}</h4>
+                      <p className="text-sm text-gray-600">{module.description}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm text-gray-600">Module Progress</p>
+                      <p className="text-lg font-bold text-green-600">{module.progress.toFixed(0)}%</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {module.sub_modules.length === 0 ? (
+                      <p className="text-sm text-gray-500">No tasks in this module</p>
+                    ) : (
+                      module.sub_modules.map((task) => (
+                        <TaskItem 
+                          key={task.id}
+                          task={task}
+                          moduleId={module.id}
+                          onStatusUpdate={handleStatusUpdate}
+                          userRole={user.role}
+                        />
+                      ))
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <h2 className="text-3xl font-bold text-gray-900">My Projects</h2>
+      
+      {data.projects.length === 0 ? (
+        <div className="text-center py-12 bg-white rounded-lg shadow">
+          <h3 className="mt-2 text-sm font-medium text-gray-900">No projects assigned</h3>
+          <p className="mt-1 text-sm text-gray-500">You don't have any projects assigned yet.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {data.projects.map((project) => (
+            <div 
+              key={project.id}
+              onClick={() => handleProjectClick(project)}
+              className="bg-white shadow rounded-lg p-6 cursor-pointer hover:shadow-lg transition-shadow"
+            >
+              <div className="flex justify-between items-start">
+                <div className="flex-1">
+                  <h3 className="text-lg font-semibold text-gray-900">{project.name}</h3>
+                  <p className="text-sm text-gray-600 mt-1">{project.description}</p>
+                  <div className="mt-3 flex items-center space-x-4">
+                    <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                      project.status === 'completed' ? 'bg-green-100 text-green-800' :
+                      project.status === 'in_progress' ? 'bg-yellow-100 text-yellow-800' :
+                      'bg-gray-100 text-gray-800'
+                    }`}>
+                      {project.status.replace('_', ' ')}
+                    </span>
+                  </div>
+                </div>
+                <div className="ml-4">
+                  <button className="text-indigo-600 hover:text-indigo-800 font-medium">
+                    View Details →
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
-  </div>
-);
+  );
+};
+
+// Task Item Component with status update functionality
+const TaskItem = ({ task, moduleId, onStatusUpdate, userRole }) => {
+  const [showUpdateForm, setShowUpdateForm] = useState(false);
+  const [status, setStatus] = useState(task.status);
+  const [remarks, setRemarks] = useState(task.remarks || '');
+
+  const handleUpdate = () => {
+    onStatusUpdate(moduleId, task.id, status, remarks);
+    setShowUpdateForm(false);
+  };
+
+  const getStatusColor = (status) => {
+    switch(status) {
+      case 'completed': return 'bg-green-100 text-green-800';
+      case 'in_progress': return 'bg-yellow-100 text-yellow-800';
+      case 'pending': return 'bg-orange-100 text-orange-800';
+      case 'yet_to_start': return 'bg-gray-100 text-gray-800';
+      default: return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  return (
+    <div className="bg-gray-50 rounded-md p-4">
+      <div className="flex justify-between items-start">
+        <div className="flex-1">
+          <h5 className="font-medium text-gray-900">{task.name}</h5>
+          <p className="text-sm text-gray-600 mt-1">{task.description}</p>
+          {task.remarks && (
+            <p className="text-sm text-gray-500 mt-2 italic">Remarks: {task.remarks}</p>
+          )}
+        </div>
+        <div className="ml-4 flex flex-col items-end space-y-2">
+          <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(task.status)}`}>
+            {task.status.replace('_', ' ')}
+          </span>
+          {userRole === 'implementation_engineer' && (
+            <button
+              onClick={() => setShowUpdateForm(!showUpdateForm)}
+              className="text-xs text-indigo-600 hover:text-indigo-800"
+            >
+              Update Status
+            </button>
+          )}
+        </div>
+      </div>
+
+      {showUpdateForm && userRole === 'implementation_engineer' && (
+        <div className="mt-4 border-t border-gray-200 pt-4">
+          <div className="space-y-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+              >
+                <option value="yet_to_start">Yet to Start</option>
+                <option value="in_progress">In Progress</option>
+                <option value="pending">Pending</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Remarks</label>
+              <textarea
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
+                rows="3"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                placeholder="Add remarks about this task..."
+              />
+            </div>
+            <div className="flex space-x-2">
+              <button
+                onClick={handleUpdate}
+                className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 text-sm"
+              >
+                Update
+              </button>
+              <button
+                onClick={() => setShowUpdateForm(false)}
+                className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 text-sm"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const TasksView = ({ user, data, onRefresh }) => (
   <div className="space-y-6">
