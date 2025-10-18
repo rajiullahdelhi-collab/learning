@@ -613,48 +613,69 @@ async def get_dashboard_stats(current_user: User = Depends(get_current_user)):
     if current_user.role == "client":
         projects = await db.projects.find({"client_id": current_user.id}).to_list(1000)
         total_projects = len(projects)
+        completed_projects = sum(1 for p in projects if p.get("status") == "completed")
+        in_progress_projects = sum(1 for p in projects if p.get("status") == "in_progress")
+        pending_projects = sum(1 for p in projects if p.get("status") == "pending")
         
-        status_counts = {}
+        # Get project details with manager and engineer info
+        project_details = []
         for project in projects:
-            status = project.get("status", "unknown")
-            status_counts[status] = status_counts.get(status, 0) + 1
+            # Get manager details
+            manager = await db.users.find_one({"id": project.get("project_manager_id")})
+            manager_name = manager.get("full_name", "Not Assigned") if manager else "Not Assigned"
+            
+            # Get engineer details
+            engineer_names = []
+            for eng_id in project.get("assigned_engineers", []):
+                engineer = await db.users.find_one({"id": eng_id})
+                if engineer:
+                    engineer_names.append(engineer.get("full_name", "Unknown"))
+            
+            project_details.append({
+                "id": project.get("id"),
+                "name": project.get("name"),
+                "status": project.get("status"),
+                "progress": project.get("overall_progress", 0),
+                "manager": manager_name,
+                "engineers": engineer_names
+            })
         
         return {
             "total_projects": total_projects,
-            "status_breakdown": status_counts,
+            "completed_projects": completed_projects,
+            "in_progress_projects": in_progress_projects,
+            "pending_projects": pending_projects,
+            "project_details": project_details,
             "role": "client"
         }
     elif current_user.role == "implementation_engineer":
         projects = await db.projects.find({"assigned_engineers": {"$in": [current_user.id]}}).to_list(1000)
         total_projects = len(projects)
-        
-        status_counts = {}
-        for project in projects:
-            status = project.get("status", "unknown")
-            status_counts[status] = status_counts.get(status, 0) + 1
+        completed_projects = sum(1 for p in projects if p.get("status") == "completed")
+        in_progress_projects = sum(1 for p in projects if p.get("status") == "in_progress")
+        pending_projects = sum(1 for p in projects if p.get("status") == "pending")
         
         return {
             "total_projects": total_projects,
-            "status_breakdown": status_counts,
+            "completed_projects": completed_projects,
+            "in_progress_projects": in_progress_projects,
+            "pending_projects": pending_projects,
             "role": "implementation_engineer"
         }
     else:
+        # Project Manager
         projects = await db.projects.find().to_list(1000)
         total_projects = len(projects)
-        
-        status_counts = {}
-        for project in projects:
-            status = project.get("status", "unknown")
-            status_counts[status] = status_counts.get(status, 0) + 1
+        completed_projects = sum(1 for p in projects if p.get("status") == "completed")
+        pending_projects = sum(1 for p in projects if p.get("status") == "pending")
         
         total_users = await db.users.count_documents({})
-        total_modules = await db.modules.count_documents({})
         
         return {
             "total_projects": total_projects,
+            "completed_projects": completed_projects,
+            "pending_projects": pending_projects,
             "total_users": total_users,
-            "total_modules": total_modules,
-            "status_breakdown": status_counts,
             "role": current_user.role
         }
 
