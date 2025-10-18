@@ -82,15 +82,19 @@ class Token(BaseModel):
     token_type: str
     user: User
 
-# Sub-Module Model
+# Sub-Module Model with verification and remarks
 class SubModule(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     description: str
-    status: str = "not_started"  # not_started, in_progress, completed, partial
+    status: str = "yet_to_start"  # yet_to_start, in_progress, pending, completed
     assigned_to: Optional[str] = None
     comments: List[dict] = []
+    remarks: str = ""
+    verification_status: str = "pending"  # pending, verified, rejected
+    verified_by: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: Optional[datetime] = None
 
 # Enhanced Module Model with Sub-modules
 class Module(BaseModel):
