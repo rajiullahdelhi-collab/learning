@@ -8,7 +8,7 @@ import requests
 import json
 
 # Configuration
-BASE_URL = "https://proimpler.preview.emergentagent.com/api"
+BASE_URL = "https://trackpro-6.preview.emergentagent.com/api"
 
 # Specific test credentials as requested
 TEST_USER = {
