@@ -165,6 +165,11 @@ class ProjectCreate(BaseModel):
 
 class StatusUpdate(BaseModel):
     status: str
+    remarks: Optional[str] = ""
+
+class TaskStatusUpdate(BaseModel):
+    status: str
+    remarks: str = ""
 
 # File Models
 class FileUpload(BaseModel):
