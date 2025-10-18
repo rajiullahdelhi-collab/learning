@@ -404,7 +404,7 @@ const Dashboard = ({ user, onLogout }) => {
 
     switch (currentView) {
       case 'dashboard':
-        return <DashboardView user={user} data={data} />;
+        return <DashboardView user={user} data={data} setShowCreateProject={setShowCreateProject} setShowCreateModule={setShowCreateModule} setShowCreateUser={setShowCreateUser} setCurrentView={setCurrentView} />;
       case 'projects':
         return <ProjectsView user={user} data={data} onRefresh={fetchData} setShowCreateProject={setShowCreateProject} />;
       case 'modules':
@@ -418,7 +418,7 @@ const Dashboard = ({ user, onLogout }) => {
       case 'files':
         return <FilesView user={user} data={data} onRefresh={fetchData} />;
       default:
-        return <DashboardView user={user} data={data} />;
+        return <DashboardView user={user} data={data} setShowCreateProject={setShowCreateProject} setShowCreateModule={setShowCreateModule} setShowCreateUser={setShowCreateUser} setCurrentView={setCurrentView} />;
     }
   };
 
