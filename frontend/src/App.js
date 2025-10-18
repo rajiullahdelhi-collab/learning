@@ -1176,13 +1176,14 @@ const FilesView = ({ user, data, onRefresh }) => (
   </div>
 );
 
-// Working Create Project Modal
+// Enhanced Create Project Modal with module allocation and engineer assignment
 const CreateProjectModal = ({ onClose, onRefresh, modules, users }) => {
   const [formData, setFormData] = useState({
     name: '',
     description: '',
     client_id: '',
-    modules: []
+    modules: [],
+    assigned_engineers: []
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -1204,9 +1205,30 @@ const CreateProjectModal = ({ onClose, onRefresh, modules, users }) => {
     }
   };
 
+  const clients = users.filter(u => u.role === 'client');
+  const engineers = users.filter(u => u.role === 'implementation_engineer');
+
+  const handleModuleToggle = (moduleId) => {
+    setFormData(prev => ({
+      ...prev,
+      modules: prev.modules.includes(moduleId)
+        ? prev.modules.filter(id => id !== moduleId)
+        : [...prev.modules, moduleId]
+    }));
+  };
+
+  const handleEngineerToggle = (engineerId) => {
+    setFormData(prev => ({
+      ...prev,
+      assigned_engineers: prev.assigned_engineers.includes(engineerId)
+        ? prev.assigned_engineers.filter(id => id !== engineerId)
+        : [...prev.assigned_engineers, engineerId]
+    }));
+  };
+
   return (
     <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl p-6 m-4 max-w-md w-full">
+      <div className="bg-white rounded-lg shadow-xl p-6 m-4 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         <h3 className="text-lg font-medium text-gray-900 mb-4">Create New Project</h3>
         
         {error && (
@@ -1247,10 +1269,52 @@ const CreateProjectModal = ({ onClose, onRefresh, modules, users }) => {
               onChange={(e) => setFormData({...formData, client_id: e.target.value})}
             >
               <option value="">Select Client</option>
-              {users.map(user => (
+              {clients.map(user => (
                 <option key={user.id} value={user.id}>{user.full_name} ({user.email})</option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Assign Modules</label>
+            <div className="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-3 space-y-2">
+              {modules.length === 0 ? (
+                <p className="text-sm text-gray-500">No modules available. Create modules first.</p>
+              ) : (
+                modules.map(module => (
+                  <label key={module.id} className="flex items-center space-x-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.modules.includes(module.id)}
+                      onChange={() => handleModuleToggle(module.id)}
+                      className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span className="text-sm">{module.name}</span>
+                  </label>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Assign Implementation Engineers</label>
+            <div className="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-3 space-y-2">
+              {engineers.length === 0 ? (
+                <p className="text-sm text-gray-500">No implementation engineers available.</p>
+              ) : (
+                engineers.map(engineer => (
+                  <label key={engineer.id} className="flex items-center space-x-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.assigned_engineers.includes(engineer.id)}
+                      onChange={() => handleEngineerToggle(engineer.id)}
+                      className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span className="text-sm">{engineer.full_name} ({engineer.email})</span>
+                  </label>
+                ))
+              )}
+            </div>
           </div>
           
           <div className="flex justify-end space-x-3 pt-4">
