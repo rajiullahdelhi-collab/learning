@@ -126,15 +126,18 @@ class Comment(BaseModel):
 class CommentCreate(BaseModel):
     text: str
 
-# Enhanced Project Models
+# Enhanced Project Models with remarks and progress
 class ProjectSubtask(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
-    status: str = "not_started"  # not_started, in_progress, completed, partial
+    status: str = "yet_to_start"  # yet_to_start, in_progress, pending, completed
     assigned_to: Optional[str] = None
     completed: bool = False
     comments: List[Comment] = []
+    remarks: str = ""
+    verification_status: str = "pending"  # pending, verified, rejected
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: Optional[datetime] = None
 
 class Project(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -143,11 +146,14 @@ class Project(BaseModel):
     client_id: str
     client_name: str = ""
     project_manager_id: str
-    status: str = "yet_to_allocate"  # yet_to_allocate, in_progress, on_hold, implemented
+    project_manager_name: str = ""
+    status: str = "pending"  # pending, in_progress, completed
     modules: List[str] = []  # module IDs
     subtasks: List[ProjectSubtask] = []
     assigned_engineers: List[str] = []  # implementation engineer IDs
+    assigned_engineer_names: List[str] = []
     comments: List[Comment] = []
+    overall_progress: float = 0.0
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class ProjectCreate(BaseModel):
