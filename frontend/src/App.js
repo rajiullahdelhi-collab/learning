@@ -437,7 +437,7 @@ const Dashboard = ({ user, onLogout }) => {
           onClose={() => setShowCreateProject(false)}
           onRefresh={fetchData}
           modules={data.modules}
-          users={data.users.filter(u => u.role === 'client')}
+          users={data.users}
         />
       )}
       
