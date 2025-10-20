@@ -167,16 +167,17 @@ def test_phase1_features():
     
     print(f"Creating project with client_id: {client_user['id']}")
     response = make_request("POST", "/projects", headers=pm_headers, json_data=project_data)
+    project_created = False
     if not response:
         print("❌ Failed to create project: Network error")
-        return
+        print("⚠️ Continuing with testing without project assignment...")
     elif response.status_code not in [200, 201]:
         print(f"❌ Failed to create project: {response.status_code}")
         print(f"Response: {response.text}")
-        # Continue with testing even if project creation fails
         print("⚠️ Continuing with testing without project assignment...")
     else:
         project = response.json()
+        project_created = True
         print("✅ Created project and assigned module to client")
     
     project = response.json()
