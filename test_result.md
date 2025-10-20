@@ -216,6 +216,42 @@ backend:
         agent: "testing"
         comment: "Testing confirmed - Role-specific dashboard stats working correctly for all user types"
 
+  - task: "Module Verification System"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Added verification endpoint for clients to approve/reject completed sub-modules. Includes verification_status tracking (pending, verified, rejected) and verification remarks. Added endpoint: PUT /modules/{module_id}/sub-modules/{sub_module_id}/verify"
+
+  - task: "Sub-Module Comments System"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Added comment functionality for sub-modules. Users can add comments to tasks. Added endpoint: POST /modules/{module_id}/sub-modules/{sub_module_id}/comments"
+
+  - task: "Module-specific File Retrieval"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Added endpoint to retrieve files uploaded for specific modules. Added endpoint: GET /files/module/{module_id}"
+
 frontend:
   - task: "Authentication UI Components"
     implemented: true
