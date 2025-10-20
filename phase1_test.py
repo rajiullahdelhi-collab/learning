@@ -207,49 +207,66 @@ def test_phase1_features():
     print("\n8. Testing Client Module Verification")
     client_headers = {"Authorization": client_token}
     
-    # Test verification with "verified" status
-    verification_data = {
-        "verification_status": "verified",
-        "verification_remarks": "Sub-module completed successfully and meets all requirements"
-    }
-    
-    response = make_request("PUT", f"/modules/{module_id}/sub-modules/{sub_module_id}/verify", 
-                          headers=client_headers, json_data=verification_data)
-    
-    if response and response.status_code == 200:
-        print("✅ Client successfully verified sub-module")
-    else:
-        print(f"❌ Client verification failed: {response.status_code if response else 'Network error'}")
-        if response:
-            print(f"Response: {response.text}")
-    
-    # Test verification with "rejected" status on second sub-module
-    if len(sub_modules) > 1:
-        sub_module_id_2 = sub_modules[1]['id']
-        
-        # First update second sub-module to completed
-        status_update_2 = {
-            "status": "completed",
-            "remarks": "API development completed"
+    if project_created:
+        # Test verification with "verified" status
+        verification_data = {
+            "verification_status": "verified",
+            "verification_remarks": "Sub-module completed successfully and meets all requirements"
         }
         
-        response = make_request("PUT", f"/modules/{module_id}/sub-modules/{sub_module_id_2}/status", 
-                              headers=eng_headers, json_data=status_update_2)
+        response = make_request("PUT", f"/modules/{module_id}/sub-modules/{sub_module_id}/verify", 
+                              headers=client_headers, json_data=verification_data)
         
         if response and response.status_code == 200:
-            # Now test rejection
-            rejection_data = {
-                "verification_status": "rejected",
-                "verification_remarks": "API endpoints need additional security validation before approval"
+            print("✅ Client successfully verified sub-module")
+        else:
+            print(f"❌ Client verification failed: {response.status_code if response else 'Network error'}")
+            if response:
+                print(f"Response: {response.text}")
+        
+        # Test verification with "rejected" status on second sub-module
+        if len(sub_modules) > 1:
+            sub_module_id_2 = sub_modules[1]['id']
+            
+            # First update second sub-module to completed
+            status_update_2 = {
+                "status": "completed",
+                "remarks": "API development completed"
             }
             
-            response = make_request("PUT", f"/modules/{module_id}/sub-modules/{sub_module_id_2}/verify", 
-                                  headers=client_headers, json_data=rejection_data)
+            response = make_request("PUT", f"/modules/{module_id}/sub-modules/{sub_module_id_2}/status", 
+                                  headers=eng_headers, json_data=status_update_2)
             
             if response and response.status_code == 200:
-                print("✅ Client successfully rejected sub-module with remarks")
-            else:
-                print(f"❌ Client rejection failed: {response.status_code if response else 'Network error'}")
+                # Now test rejection
+                rejection_data = {
+                    "verification_status": "rejected",
+                    "verification_remarks": "API endpoints need additional security validation before approval"
+                }
+                
+                response = make_request("PUT", f"/modules/{module_id}/sub-modules/{sub_module_id_2}/verify", 
+                                      headers=client_headers, json_data=rejection_data)
+                
+                if response and response.status_code == 200:
+                    print("✅ Client successfully rejected sub-module with remarks")
+                else:
+                    print(f"❌ Client rejection failed: {response.status_code if response else 'Network error'}")
+    else:
+        print("⚠️ Skipping verification test - project not created (verification requires project assignment)")
+        
+        # Test that verification fails without project assignment
+        verification_data = {
+            "verification_status": "verified",
+            "verification_remarks": "Test verification without project"
+        }
+        
+        response = make_request("PUT", f"/modules/{module_id}/sub-modules/{sub_module_id}/verify", 
+                              headers=client_headers, json_data=verification_data)
+        
+        if response and response.status_code == 403:
+            print("✅ Verification correctly denied without project assignment (403)")
+        else:
+            print(f"❌ Verification should be denied without project: {response.status_code if response else 'Network error'}")
     
     # Step 9: Test Comments System
     print("\n9. Testing Sub-module Comments System")
