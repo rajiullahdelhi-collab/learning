@@ -369,10 +369,15 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Comprehensive full-stack testing completed successfully"
+    - "Module Verification System"
+    - "Sub-Module Comments System"
+    - "Module-specific File Retrieval"
+    - "Client Module Verification UI"
+    - "Task Comments UI"
+    - "Task File Upload UI"
   stuck_tasks: []
-  test_all: true
-  test_priority: "completed"
+  test_all: false
+  test_priority: "high_first"
 
 agent_communication:
   - agent: "main"
