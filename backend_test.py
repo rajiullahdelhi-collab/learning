@@ -902,20 +902,34 @@ def print_test_summary():
         print(f"{category}: {passed}/{total} passed ({(passed/total)*100:.1f}%)")
 
 def main():
-    """Run all backend tests"""
-    print("🚀 Starting Comprehensive Backend Testing")
+    """Run all backend tests including Phase 1 Client Enhancement Features"""
+    print("🚀 Starting Comprehensive Backend Testing - Phase 1 Client Enhancement Features")
     print(f"🌐 Testing API at: {BASE_URL}")
     print("="*80)
     
-    # Run all test suites
+    # Run core test suites first
     test_user_registration()
     test_user_login()
+    
+    # Test specific users from review request
+    test_specific_user_authentication()
+    
     test_jwt_token_validation()
     test_role_based_access_control()
     test_module_management()
     test_project_management()
     test_file_upload_system()
     test_dashboard_statistics()
+    
+    # Run Phase 1 enhancement tests
+    print("\n" + "="*80)
+    print("🎯 PHASE 1 CLIENT ENHANCEMENT FEATURES TESTING")
+    print("="*80)
+    
+    test_implementation_engineer_workflow()
+    test_module_verification_system()
+    test_sub_module_comments()
+    test_module_file_retrieval()
     
     # Print comprehensive summary
     print_test_summary()
