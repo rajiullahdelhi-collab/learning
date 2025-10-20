@@ -378,9 +378,6 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Module Verification System"
-    - "Sub-Module Comments System"
-    - "Module-specific File Retrieval"
     - "Client Module Verification UI"
     - "Task Comments UI"
     - "Task File Upload UI"
