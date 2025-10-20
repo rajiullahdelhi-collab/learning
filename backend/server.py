@@ -171,6 +171,10 @@ class TaskStatusUpdate(BaseModel):
     status: str
     remarks: str = ""
 
+class VerificationUpdate(BaseModel):
+    verification_status: str  # verified, rejected
+    verification_remarks: str = ""
+
 # File Models
 class FileUpload(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
