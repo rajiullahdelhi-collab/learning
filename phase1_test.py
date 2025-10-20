@@ -98,59 +98,33 @@ def test_phase1_features():
             print(f"Response: {response.text}")
         return
     
-    # Step 3: Login as implementation engineer (or reset password if needed)
+    # Step 3: Login as implementation engineer
     print("\n3. Testing Implementation Engineer Login")
-    eng_login = {"username": "testeng2024", "password": "test123"}
+    eng_login = {"username": eng_user['username'], "password": "test123"}
     response = make_request("POST", "/auth/login", json_data=eng_login)
     
     if not response or response.status_code != 200:
-        print("⚠️ Login failed, trying to reset password for implementation engineer")
-        # Reset password
-        password_data = {"new_password": "test123"}
-        response = make_request("POST", f"/users/{eng_user['id']}/change-password", 
-                              headers=pm_headers, json_data=password_data)
-        if response and response.status_code == 200:
-            print("✅ Password reset successful, trying login again")
-            response = make_request("POST", "/auth/login", json_data=eng_login)
-            if response and response.status_code == 200:
-                eng_token = f"Bearer {response.json()['access_token']}"
-                print("✅ Successfully logged in as implementation engineer")
-            else:
-                print("❌ Still failed to login as implementation engineer")
-                return
-        else:
-            print("❌ Failed to reset password for implementation engineer")
-            return
-    else:
-        eng_token = f"Bearer {response.json()['access_token']}"
-        print("✅ Successfully logged in as implementation engineer")
+        print(f"❌ Failed to login as implementation engineer: {response.status_code if response else 'Network error'}")
+        if response:
+            print(f"Response: {response.text}")
+        return
     
-    # Step 4: Login as client (or reset password if needed)
+    eng_token = f"Bearer {response.json()['access_token']}"
+    print("✅ Successfully logged in as implementation engineer")
+    
+    # Step 4: Login as client
     print("\n4. Testing Client Login")
-    client_login = {"username": "testclient2024", "password": "test123"}
+    client_login = {"username": client_user['username'], "password": "test123"}
     response = make_request("POST", "/auth/login", json_data=client_login)
     
     if not response or response.status_code != 200:
-        print("⚠️ Login failed, trying to reset password for client")
-        # Reset password
-        password_data = {"new_password": "test123"}
-        response = make_request("POST", f"/users/{client_user['id']}/change-password", 
-                              headers=pm_headers, json_data=password_data)
-        if response and response.status_code == 200:
-            print("✅ Password reset successful, trying login again")
-            response = make_request("POST", "/auth/login", json_data=client_login)
-            if response and response.status_code == 200:
-                client_token = f"Bearer {response.json()['access_token']}"
-                print("✅ Successfully logged in as client")
-            else:
-                print("❌ Still failed to login as client")
-                return
-        else:
-            print("❌ Failed to reset password for client")
-            return
-    else:
-        client_token = f"Bearer {response.json()['access_token']}"
-        print("✅ Successfully logged in as client")
+        print(f"❌ Failed to login as client: {response.status_code if response else 'Network error'}")
+        if response:
+            print(f"Response: {response.text}")
+        return
+    
+    client_token = f"Bearer {response.json()['access_token']}"
+    print("✅ Successfully logged in as client")
     
     # Step 5: Create a module with sub-modules
     print("\n5. Creating Module with Sub-modules")
