@@ -1007,6 +1007,8 @@ const MyProjectsView = ({ user, data, onRefresh }) => {
                           task={task}
                           moduleId={module.id}
                           onStatusUpdate={handleStatusUpdate}
+                          onVerification={() => fetchProjectDetails(selectedProject.id)}
+                          onAddComment={() => fetchProjectDetails(selectedProject.id)}
                           userRole={user.role}
                         />
                       ))
