@@ -450,6 +450,41 @@ async def delete_module(module_id: str, current_user: User = Depends(get_current
     
     return {"message": "Module deleted successfully"}
 
+@api_router.put("/modules/{module_id}/sub-modules/{sub_module_id}/verify")
+async def verify_sub_module(
+    module_id: str, 
+    sub_module_id: str, 
+    verification_data: VerificationUpdate,
+    current_user: User = Depends(get_current_user)
+):
+    """Client verifies a completed sub-module"""
+    if current_user.role != "client":
+        raise HTTPException(status_code=403, detail="Only clients can verify modules")
+    
+    # Check if the module belongs to a project assigned to this client
+    project = await db.projects.find_one({
+        "client_id": current_user.id,
+        "modules": module_id
+    })
+    
+    if not project:
+        raise HTTPException(status_code=403, detail="You don't have access to verify this module")
+    
+    # Update sub-module verification status
+    await db.modules.update_one(
+        {"id": module_id, "sub_modules.id": sub_module_id},
+        {"$set": {
+            "sub_modules.$.verification_status": verification_data.verification_status,
+            "sub_modules.$.verified_by": current_user.id,
+            "sub_modules.$.remarks": verification_data.verification_remarks,
+            "sub_modules.$.updated_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+    
+    # TODO: Send email notification to implementation engineer about verification status
+    
+    return {"message": f"Sub-module {verification_data.verification_status} successfully"}
+
 # Enhanced Project endpoints
 @api_router.post("/projects", response_model=Project)
 async def create_project(project_data: ProjectCreate, current_user: User = Depends(get_current_user)):
