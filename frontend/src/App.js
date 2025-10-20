@@ -840,51 +840,109 @@ const ModulesView = ({ user, data, onRefresh, setShowCreateModule }) => (
 );
 
 // Users View 
-const UsersView = ({ user, data, onRefresh, setShowCreateUser }) => (
-  <div className="space-y-6">
-    <div className="flex justify-between items-center">
-      <h2 className="text-3xl font-bold text-gray-900">Users Management</h2>
-      <button 
-        onClick={() => setShowCreateUser(true)}
-        className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md"
-      >
-        Add User
-      </button>
-    </div>
+const UsersView = ({ user, data, onRefresh, setShowCreateUser }) => {
+  const [editingUser, setEditingUser] = useState(null);
+  const [changingPassword, setChangingPassword] = useState(null);
 
-    {data.users.length === 0 ? (
-      <div className="text-center py-12">
-        <h3 className="mt-2 text-sm font-medium text-gray-900">No users found</h3>
-        <p className="mt-1 text-sm text-gray-500">Get started by adding a new user.</p>
+  const handleDelete = async (userId, username) => {
+    if (!window.confirm(`Are you sure you want to delete user "${username}"?`)) {
+      return;
+    }
+
+    try {
+      await axios.delete(`${API}/users/${userId}`);
+      alert('User deleted successfully!');
+      onRefresh();
+    } catch (error) {
+      alert(error.response?.data?.detail || 'Failed to delete user');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <h2 className="text-3xl font-bold text-gray-900">Users Management</h2>
+        <button 
+          onClick={() => setShowCreateUser(true)}
+          className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md"
+        >
+          Add User
+        </button>
       </div>
-    ) : (
-      <div className="bg-white shadow overflow-hidden sm:rounded-md">
-        <ul className="divide-y divide-gray-200">
-          {data.users.map((userItem) => (
-            <li key={userItem.id}>
-              <div className="px-4 py-4 hover:bg-gray-50">
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <h3 className="text-lg font-medium text-gray-900">{userItem.full_name}</h3>
-                    <p className="text-sm text-gray-600">{userItem.email}</p>
-                    <p className="text-sm text-gray-500">Username: {userItem.username}</p>
+
+      {data.users.length === 0 ? (
+        <div className="text-center py-12">
+          <h3 className="mt-2 text-sm font-medium text-gray-900">No users found</h3>
+          <p className="mt-1 text-sm text-gray-500">Get started by adding a new user.</p>
+        </div>
+      ) : (
+        <div className="bg-white shadow overflow-hidden sm:rounded-md">
+          <ul className="divide-y divide-gray-200">
+            {data.users.map((userItem) => (
+              <li key={userItem.id}>
+                <div className="px-4 py-4 hover:bg-gray-50">
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1">
+                      <h3 className="text-lg font-medium text-gray-900">{userItem.full_name}</h3>
+                      <p className="text-sm text-gray-600">{userItem.email}</p>
+                      <p className="text-sm text-gray-500">Username: {userItem.username}</p>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${
+                        userItem.role === 'project_manager' ? 'bg-purple-100 text-purple-800' :
+                        userItem.role === 'implementation_engineer' ? 'bg-blue-100 text-blue-800' :
+                        'bg-green-100 text-green-800'
+                      }`}>
+                        {userItem.role.replace('_', ' ')}
+                      </span>
+                      <button
+                        onClick={() => setEditingUser(userItem)}
+                        className="text-indigo-600 hover:text-indigo-900 text-sm font-medium"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => setChangingPassword(userItem)}
+                        className="text-blue-600 hover:text-blue-900 text-sm font-medium"
+                      >
+                        Change Password
+                      </button>
+                      <button
+                        onClick={() => handleDelete(userItem.id, userItem.username)}
+                        className="text-red-600 hover:text-red-900 text-sm font-medium"
+                        disabled={userItem.id === user.id}
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
-                  <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                    userItem.role === 'project_manager' ? 'bg-purple-100 text-purple-800' :
-                    userItem.role === 'implementation_engineer' ? 'bg-blue-100 text-blue-800' :
-                    'bg-green-100 text-green-800'
-                  }`}>
-                    {userItem.role.replace('_', ' ')}
-                  </span>
                 </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    )}
-  </div>
-);
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Edit User Modal */}
+      {editingUser && (
+        <EditUserModal
+          user={editingUser}
+          onClose={() => setEditingUser(null)}
+          onRefresh={onRefresh}
+        />
+      )}
+
+      {/* Change Password Modal */}
+      {changingPassword && (
+        <ChangePasswordModal
+          user={changingPassword}
+          onClose={() => setChangingPassword(null)}
+          onRefresh={onRefresh}
+        />
+      )}
+    </div>
+  );
+};
 
 // Placeholder views for other roles
 // My Projects View with detailed module and task information
