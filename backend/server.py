@@ -485,6 +485,27 @@ async def verify_sub_module(
     
     return {"message": f"Sub-module {verification_data.verification_status} successfully"}
 
+@api_router.post("/modules/{module_id}/sub-modules/{sub_module_id}/comments")
+async def add_sub_module_comment(
+    module_id: str, 
+    sub_module_id: str, 
+    comment_data: CommentCreate,
+    current_user: User = Depends(get_current_user)
+):
+    """Add a comment to a sub-module"""
+    comment = Comment(
+        text=comment_data.text,
+        created_by=current_user.id,
+        created_by_name=current_user.full_name
+    )
+    
+    await db.modules.update_one(
+        {"id": module_id, "sub_modules.id": sub_module_id},
+        {"$push": {"sub_modules.$.comments": comment.dict()}}
+    )
+    
+    return comment
+
 # Enhanced Project endpoints
 @api_router.post("/projects", response_model=Project)
 async def create_project(project_data: ProjectCreate, current_user: User = Depends(get_current_user)):
