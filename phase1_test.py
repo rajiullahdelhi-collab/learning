@@ -17,22 +17,22 @@ def make_request(method, endpoint, headers=None, json_data=None, files=None):
     url = f"{BASE_URL}{endpoint}"
     try:
         if method.upper() == "GET":
-            response = requests.get(url, headers=headers)
+            response = requests.get(url, headers=headers, timeout=30)
         elif method.upper() == "POST":
             if files:
-                response = requests.post(url, headers=headers, files=files, data=json_data)
+                response = requests.post(url, headers=headers, files=files, data=json_data, timeout=30)
             else:
-                response = requests.post(url, headers=headers, json=json_data)
+                response = requests.post(url, headers=headers, json=json_data, timeout=30)
         elif method.upper() == "PUT":
-            response = requests.put(url, headers=headers, json=json_data)
+            response = requests.put(url, headers=headers, json=json_data, timeout=30)
         elif method.upper() == "DELETE":
-            response = requests.delete(url, headers=headers)
+            response = requests.delete(url, headers=headers, timeout=30)
         else:
             raise ValueError(f"Unsupported method: {method}")
         
         return response
     except requests.exceptions.RequestException as e:
-        print(f"Network error: {e}")
+        print(f"Network error for {method} {url}: {e}")
         return None
 
 def test_phase1_features():
