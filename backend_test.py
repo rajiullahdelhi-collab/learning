@@ -12,7 +12,7 @@ import tempfile
 import time
 
 # Configuration
-BASE_URL = "https://trackpro-6.preview.emergentagent.com/api"
+BASE_URL = "https://modtrack.preview.emergentagent.com/api"
 TEST_RESULTS = []
 
 class TestResult:

@@ -6,7 +6,7 @@ Test JWT token access to protected endpoints
 import requests
 import json
 
-BASE_URL = "https://trackpro-6.preview.emergentagent.com/api"
+BASE_URL = "https://modtrack.preview.emergentagent.com/api"
 
 # Use the token from our successful login
 JWT_TOKEN = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJuZXd1c2VyMjAyNCIsImV4cCI6MTc2MDAyNjU1M30.i5YdCWYnQ9rOk3AcAUA23Um04wnLzBFiW7kfhbOHs9M"

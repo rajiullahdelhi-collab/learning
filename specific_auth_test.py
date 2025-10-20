@@ -8,7 +8,7 @@ import requests
 import json
 
 # Configuration
-BASE_URL = "https://trackpro-6.preview.emergentagent.com/api"
+BASE_URL = "https://modtrack.preview.emergentagent.com/api"
 
 def test_specific_login():
     """Test login with specific credentials: testmanager123/test123"""
