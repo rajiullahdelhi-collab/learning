@@ -53,43 +53,36 @@ def test_phase1_features():
     pm_user = response.json()['user']
     print(f"✅ Successfully logged in as {pm_user['username']} (role: {pm_user['role']})")
     
-    # Step 2: Create or get implementation engineer and client users
+    # Step 2: Create new test users with unique names
     print("\n2. Setting up test users")
     pm_headers = {"Authorization": pm_token}
     
-    # Create implementation engineer if doesn't exist
+    import time
+    timestamp = str(int(time.time()))
+    
+    # Create implementation engineer
     eng_user_data = {
-        "username": "testeng2024",
-        "email": "testeng2024@test.com",
+        "username": f"testeng_{timestamp}",
+        "email": f"testeng_{timestamp}@test.com",
         "full_name": "Test Implementation Engineer",
         "password": "test123",
         "role": "implementation_engineer"
     }
     
-    # Try to create engineer user
     response = make_request("POST", "/users", headers=pm_headers, json_data=eng_user_data)
     if response and response.status_code in [200, 201]:
         print("✅ Created implementation engineer user")
         eng_user = response.json()
     else:
-        # User might already exist, try to get from users list
-        response = make_request("GET", "/users", headers=pm_headers)
-        if response and response.status_code == 200:
-            users = response.json()
-            eng_user = next((u for u in users if u['username'] == 'testeng2024'), None)
-            if eng_user:
-                print("✅ Found existing implementation engineer user")
-            else:
-                print("❌ Could not find or create implementation engineer")
-                return
-        else:
-            print("❌ Could not access users list")
-            return
+        print(f"❌ Could not create implementation engineer: {response.status_code if response else 'Network error'}")
+        if response:
+            print(f"Response: {response.text}")
+        return
     
     # Create client user
     client_user_data = {
-        "username": "testclient2024",
-        "email": "testclient2024@test.com",
+        "username": f"testclient_{timestamp}",
+        "email": f"testclient_{timestamp}@test.com",
         "full_name": "Test Client Corporation",
         "password": "test123",
         "role": "client"
@@ -100,19 +93,10 @@ def test_phase1_features():
         print("✅ Created client user")
         client_user = response.json()
     else:
-        # User might already exist
-        response = make_request("GET", "/users", headers=pm_headers)
-        if response and response.status_code == 200:
-            users = response.json()
-            client_user = next((u for u in users if u['username'] == 'testclient2024'), None)
-            if client_user:
-                print("✅ Found existing client user")
-            else:
-                print("❌ Could not find or create client")
-                return
-        else:
-            print("❌ Could not access users list")
-            return
+        print(f"❌ Could not create client: {response.status_code if response else 'Network error'}")
+        if response:
+            print(f"Response: {response.text}")
+        return
     
     # Step 3: Login as implementation engineer (or reset password if needed)
     print("\n3. Testing Implementation Engineer Login")
