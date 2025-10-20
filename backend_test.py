@@ -472,6 +472,395 @@ def test_dashboard_statistics():
         else:
             log_test(f"Dashboard Stats {role}", "FAIL", f"Dashboard stats failed for {role}: {response.status_code}")
 
+def test_specific_user_authentication():
+    """Test authentication with specific users mentioned in review request"""
+    print("\n=== Testing Specific User Authentication ===")
+    
+    # Test users from review request
+    specific_users = {
+        "testmanager123": {"username": "testmanager123", "password": "test123", "role": "project_manager"},
+        "testeng2024": {"username": "testeng2024", "password": "test123", "role": "implementation_engineer"},
+        "testclient2024": {"username": "testclient2024", "password": "test123", "role": "client"}
+    }
+    
+    global USER_TOKENS, USER_DATA
+    
+    for username, credentials in specific_users.items():
+        # Try to login with existing user
+        response = make_request("POST", "/auth/login", json_data=credentials)
+        
+        if response is None:
+            log_test(f"Login {username}", "ERROR", "Network error during login")
+            continue
+            
+        if response.status_code == 200:
+            try:
+                login_response = response.json()
+                token = login_response.get("access_token")
+                user_info = login_response.get("user")
+                
+                if token and user_info:
+                    USER_TOKENS[credentials["role"]] = f"Bearer {token}"
+                    USER_DATA[credentials["role"]] = user_info
+                    log_test(f"Login {username}", "PASS", f"Successfully logged in {username}", 
+                            {"user_role": user_info.get("role")})
+                else:
+                    log_test(f"Login {username}", "FAIL", "Missing token or user info in response")
+            except json.JSONDecodeError:
+                log_test(f"Login {username}", "FAIL", "Invalid JSON response from login")
+        elif response.status_code == 401:
+            # User doesn't exist, try to create them
+            user_data = {
+                "username": credentials["username"],
+                "email": f"{credentials['username']}@test.com",
+                "full_name": f"Test {credentials['role'].replace('_', ' ').title()}",
+                "password": credentials["password"],
+                "role": credentials["role"]
+            }
+            
+            reg_response = make_request("POST", "/auth/register", json_data=user_data)
+            if reg_response and reg_response.status_code in [200, 201]:
+                # Now try login again
+                login_response = make_request("POST", "/auth/login", json_data=credentials)
+                if login_response and login_response.status_code == 200:
+                    try:
+                        login_data = login_response.json()
+                        token = login_data.get("access_token")
+                        user_info = login_data.get("user")
+                        
+                        if token and user_info:
+                            USER_TOKENS[credentials["role"]] = f"Bearer {token}"
+                            USER_DATA[credentials["role"]] = user_info
+                            log_test(f"Create & Login {username}", "PASS", f"Created and logged in {username}")
+                        else:
+                            log_test(f"Create & Login {username}", "FAIL", "Missing token after creation")
+                    except json.JSONDecodeError:
+                        log_test(f"Create & Login {username}", "FAIL", "Invalid JSON after creation")
+                else:
+                    log_test(f"Create & Login {username}", "FAIL", "Login failed after user creation")
+            else:
+                log_test(f"Create & Login {username}", "FAIL", f"User creation failed: {reg_response.status_code if reg_response else 'Network error'}")
+        else:
+            log_test(f"Login {username}", "FAIL", f"Login failed with status {response.status_code}")
+
+def test_module_verification_system():
+    """Test client verification of completed sub-modules"""
+    print("\n=== Testing Module Verification System ===")
+    
+    if "project_manager" not in USER_TOKENS or "client" not in USER_TOKENS:
+        log_test("Module Verification Setup", "ERROR", "Required users not available")
+        return
+    
+    # First, create a module with sub-modules as project manager
+    pm_headers = {"Authorization": USER_TOKENS["project_manager"]}
+    module_data = {
+        "name": "Client Verification Test Module",
+        "description": "Module for testing client verification functionality",
+        "sub_modules": [
+            {
+                "name": "Database Setup",
+                "description": "Set up database schema and connections",
+                "status": "completed"
+            },
+            {
+                "name": "API Development",
+                "description": "Develop REST API endpoints",
+                "status": "completed"
+            }
+        ]
+    }
+    
+    response = make_request("POST", "/modules", headers=pm_headers, json_data=module_data)
+    if response is None or response.status_code not in [200, 201]:
+        log_test("Module Creation for Verification", "ERROR", "Failed to create test module")
+        return
+    
+    try:
+        module_info = response.json()
+        module_id = module_info.get("id")
+        sub_modules = module_info.get("sub_modules", [])
+        
+        if not module_id or not sub_modules:
+            log_test("Module Creation for Verification", "ERROR", "Invalid module data returned")
+            return
+            
+        log_test("Module Creation for Verification", "PASS", "Test module created successfully")
+        
+        # Create a project and assign the module to it
+        client_id = USER_DATA.get("client", {}).get("id")
+        if not client_id:
+            log_test("Project Creation for Verification", "ERROR", "Client ID not available")
+            return
+            
+        project_data = {
+            "name": "Verification Test Project",
+            "description": "Project for testing verification functionality",
+            "client_id": client_id,
+            "modules": [module_id],
+            "assigned_engineers": []
+        }
+        
+        response = make_request("POST", "/projects", headers=pm_headers, json_data=project_data)
+        if response is None or response.status_code not in [200, 201]:
+            log_test("Project Creation for Verification", "ERROR", "Failed to create test project")
+            return
+            
+        log_test("Project Creation for Verification", "PASS", "Test project created and module assigned")
+        
+        # Now test verification as client
+        client_headers = {"Authorization": USER_TOKENS["client"]}
+        
+        for sub_module in sub_modules:
+            sub_module_id = sub_module.get("id")
+            if not sub_module_id:
+                continue
+                
+            # Test verification with "verified" status
+            verification_data = {
+                "verification_status": "verified",
+                "verification_remarks": "Sub-module completed successfully and meets all requirements"
+            }
+            
+            response = make_request("PUT", f"/modules/{module_id}/sub-modules/{sub_module_id}/verify", 
+                                  headers=client_headers, json_data=verification_data)
+            
+            if response is None:
+                log_test(f"Verify Sub-module {sub_module.get('name')}", "ERROR", "Network error during verification")
+                continue
+                
+            if response.status_code == 200:
+                log_test(f"Verify Sub-module {sub_module.get('name')}", "PASS", "Client successfully verified sub-module")
+            else:
+                log_test(f"Verify Sub-module {sub_module.get('name')}", "FAIL", 
+                        f"Verification failed with status {response.status_code}: {response.text}")
+        
+        # Test verification access control - other roles should not be able to verify
+        for role in ["project_manager", "implementation_engineer"]:
+            if role in USER_TOKENS:
+                headers = {"Authorization": USER_TOKENS[role]}
+                verification_data = {
+                    "verification_status": "verified",
+                    "verification_remarks": "Test verification"
+                }
+                
+                response = make_request("PUT", f"/modules/{module_id}/sub-modules/{sub_modules[0].get('id')}/verify", 
+                                      headers=headers, json_data=verification_data)
+                
+                if response is None:
+                    log_test(f"Verify Access Control {role}", "ERROR", "Network error during access control test")
+                    continue
+                    
+                if response.status_code == 403:
+                    log_test(f"Verify Access Control {role}", "PASS", f"{role} correctly denied verification access")
+                else:
+                    log_test(f"Verify Access Control {role}", "FAIL", 
+                            f"{role} should not be able to verify: {response.status_code}")
+                    
+    except json.JSONDecodeError:
+        log_test("Module Verification System", "FAIL", "Invalid JSON response during verification testing")
+
+def test_sub_module_comments():
+    """Test adding comments to sub-modules"""
+    print("\n=== Testing Sub-Module Comments System ===")
+    
+    if not USER_TOKENS:
+        log_test("Sub-Module Comments", "ERROR", "No authenticated users available")
+        return
+    
+    # Get a module with sub-modules
+    pm_headers = {"Authorization": USER_TOKENS.get("project_manager", list(USER_TOKENS.values())[0])}
+    response = make_request("GET", "/modules", headers=pm_headers)
+    
+    if response is None or response.status_code != 200:
+        log_test("Get Modules for Comments", "ERROR", "Failed to get modules for comment testing")
+        return
+    
+    try:
+        modules = response.json()
+        if not modules:
+            log_test("Get Modules for Comments", "ERROR", "No modules available for comment testing")
+            return
+            
+        # Find a module with sub-modules
+        test_module = None
+        test_sub_module = None
+        
+        for module in modules:
+            sub_modules = module.get("sub_modules", [])
+            if sub_modules:
+                test_module = module
+                test_sub_module = sub_modules[0]
+                break
+        
+        if not test_module or not test_sub_module:
+            log_test("Find Module for Comments", "ERROR", "No module with sub-modules found")
+            return
+            
+        module_id = test_module.get("id")
+        sub_module_id = test_sub_module.get("id")
+        
+        # Test adding comments from different roles
+        for role in USER_TOKENS:
+            headers = {"Authorization": USER_TOKENS[role]}
+            comment_data = {
+                "text": f"This is a test comment from {role} user. The sub-module looks good and is progressing well."
+            }
+            
+            response = make_request("POST", f"/modules/{module_id}/sub-modules/{sub_module_id}/comments", 
+                                  headers=headers, json_data=comment_data)
+            
+            if response is None:
+                log_test(f"Add Comment {role}", "ERROR", "Network error during comment addition")
+                continue
+                
+            if response.status_code == 200:
+                try:
+                    comment_response = response.json()
+                    if comment_response.get("text") == comment_data["text"]:
+                        log_test(f"Add Comment {role}", "PASS", f"{role} successfully added comment")
+                    else:
+                        log_test(f"Add Comment {role}", "FAIL", "Comment text mismatch in response")
+                except json.JSONDecodeError:
+                    log_test(f"Add Comment {role}", "FAIL", "Invalid JSON response from comment addition")
+            else:
+                log_test(f"Add Comment {role}", "FAIL", 
+                        f"Comment addition failed for {role}: {response.status_code}")
+                        
+    except json.JSONDecodeError:
+        log_test("Sub-Module Comments", "FAIL", "Invalid JSON response during comment testing")
+
+def test_module_file_retrieval():
+    """Test retrieving files uploaded for specific modules"""
+    print("\n=== Testing Module File Retrieval ===")
+    
+    if not USER_TOKENS:
+        log_test("Module File Retrieval", "ERROR", "No authenticated users available")
+        return
+    
+    # Get a module ID for testing
+    headers = {"Authorization": list(USER_TOKENS.values())[0]}
+    response = make_request("GET", "/modules", headers=headers)
+    
+    if response is None or response.status_code != 200:
+        log_test("Get Modules for File Test", "ERROR", "Failed to get modules for file testing")
+        return
+    
+    try:
+        modules = response.json()
+        if not modules:
+            log_test("Get Modules for File Test", "ERROR", "No modules available for file testing")
+            return
+            
+        test_module_id = modules[0].get("id")
+        
+        # First, upload a file with module_id
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as temp_file:
+            temp_file.write(b"Test PDF content for module file testing")
+            temp_file.flush()
+            
+            files = {"file": ("module_test.pdf", open(temp_file.name, "rb"), "application/pdf")}
+            data = {"module_id": test_module_id}
+            
+            response = make_request("POST", "/upload", headers=headers, files=files, json_data=data)
+            
+            if response is None or response.status_code != 200:
+                log_test("Upload File for Module", "ERROR", "Failed to upload test file for module")
+                return
+                
+            log_test("Upload File for Module", "PASS", "Successfully uploaded file with module_id")
+        
+        # Now test retrieving files for the module
+        for role in USER_TOKENS:
+            role_headers = {"Authorization": USER_TOKENS[role]}
+            response = make_request("GET", f"/files/module/{test_module_id}", headers=role_headers)
+            
+            if response is None:
+                log_test(f"Get Module Files {role}", "ERROR", "Network error during file retrieval")
+                continue
+                
+            if response.status_code == 200:
+                try:
+                    files = response.json()
+                    if isinstance(files, list):
+                        log_test(f"Get Module Files {role}", "PASS", 
+                                f"{role} successfully retrieved module files", 
+                                {"file_count": len(files)})
+                    else:
+                        log_test(f"Get Module Files {role}", "FAIL", "Invalid response format for module files")
+                except json.JSONDecodeError:
+                    log_test(f"Get Module Files {role}", "FAIL", "Invalid JSON response from file retrieval")
+            else:
+                log_test(f"Get Module Files {role}", "FAIL", 
+                        f"File retrieval failed for {role}: {response.status_code}")
+                        
+    except json.JSONDecodeError:
+        log_test("Module File Retrieval", "FAIL", "Invalid JSON response during file retrieval testing")
+
+def test_implementation_engineer_workflow():
+    """Test implementation engineer updating sub-module status to completed"""
+    print("\n=== Testing Implementation Engineer Workflow ===")
+    
+    if "implementation_engineer" not in USER_TOKENS:
+        log_test("Implementation Engineer Workflow", "ERROR", "Implementation engineer not available")
+        return
+    
+    # Get modules to find sub-modules to update
+    eng_headers = {"Authorization": USER_TOKENS["implementation_engineer"]}
+    response = make_request("GET", "/modules", headers=eng_headers)
+    
+    if response is None or response.status_code != 200:
+        log_test("Get Modules for Engineer", "ERROR", "Failed to get modules for engineer testing")
+        return
+    
+    try:
+        modules = response.json()
+        if not modules:
+            log_test("Get Modules for Engineer", "ERROR", "No modules available for engineer testing")
+            return
+            
+        # Find a module with sub-modules
+        test_module = None
+        test_sub_module = None
+        
+        for module in modules:
+            sub_modules = module.get("sub_modules", [])
+            for sub_module in sub_modules:
+                if sub_module.get("status") != "completed":
+                    test_module = module
+                    test_sub_module = sub_module
+                    break
+            if test_module:
+                break
+        
+        if not test_module or not test_sub_module:
+            log_test("Find Sub-module for Engineer", "ERROR", "No incomplete sub-modules found for testing")
+            return
+            
+        module_id = test_module.get("id")
+        sub_module_id = test_sub_module.get("id")
+        
+        # Update sub-module status to completed
+        status_update = {
+            "status": "completed",
+            "remarks": "Implementation completed successfully. All requirements have been met and tested."
+        }
+        
+        response = make_request("PUT", f"/modules/{module_id}/sub-modules/{sub_module_id}/status", 
+                              headers=eng_headers, json_data=status_update)
+        
+        if response is None:
+            log_test("Update Sub-module Status", "ERROR", "Network error during status update")
+            return
+            
+        if response.status_code == 200:
+            log_test("Update Sub-module Status", "PASS", "Implementation engineer successfully updated sub-module status")
+        else:
+            log_test("Update Sub-module Status", "FAIL", 
+                    f"Status update failed: {response.status_code}")
+                    
+    except json.JSONDecodeError:
+        log_test("Implementation Engineer Workflow", "FAIL", "Invalid JSON response during engineer workflow testing")
+
 def print_test_summary():
     """Print comprehensive test summary"""
     print("\n" + "="*80)
