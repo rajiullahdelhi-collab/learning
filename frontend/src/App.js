@@ -1066,15 +1066,73 @@ const MyProjectsView = ({ user, data, onRefresh }) => {
   );
 };
 
-// Task Item Component with status update functionality
-const TaskItem = ({ task, moduleId, onStatusUpdate, userRole }) => {
+// Task Item Component with status update and verification functionality
+const TaskItem = ({ task, moduleId, onStatusUpdate, onVerification, userRole, onAddComment }) => {
   const [showUpdateForm, setShowUpdateForm] = useState(false);
+  const [showVerifyForm, setShowVerifyForm] = useState(false);
+  const [showCommentForm, setShowCommentForm] = useState(false);
+  const [showFileUpload, setShowFileUpload] = useState(false);
   const [status, setStatus] = useState(task.status);
   const [remarks, setRemarks] = useState(task.remarks || '');
+  const [verificationRemarks, setVerificationRemarks] = useState('');
+  const [comment, setComment] = useState('');
+  const [uploadingFile, setUploadingFile] = useState(false);
 
   const handleUpdate = () => {
     onStatusUpdate(moduleId, task.id, status, remarks);
     setShowUpdateForm(false);
+  };
+
+  const handleVerify = async (verificationStatus) => {
+    try {
+      await axios.put(`${API}/modules/${moduleId}/sub-modules/${task.id}/verify`, {
+        verification_status: verificationStatus,
+        verification_remarks: verificationRemarks
+      });
+      alert(`Task ${verificationStatus} successfully!`);
+      onVerification(); // Refresh project details
+      setShowVerifyForm(false);
+      setVerificationRemarks('');
+    } catch (error) {
+      alert('Failed to verify task');
+    }
+  };
+
+  const handleAddComment = async () => {
+    if (!comment.trim()) return;
+    try {
+      await axios.post(`${API}/modules/${moduleId}/sub-modules/${task.id}/comments`, {
+        text: comment
+      });
+      alert('Comment added successfully!');
+      setComment('');
+      setShowCommentForm(false);
+      if (onAddComment) onAddComment();
+    } catch (error) {
+      alert('Failed to add comment');
+    }
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setUploadingFile(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      
+      await axios.post(`${API}/upload?module_id=${moduleId}`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      
+      alert('File uploaded successfully!');
+      setShowFileUpload(false);
+    } catch (error) {
+      alert(error.response?.data?.detail || 'Failed to upload file');
+    } finally {
+      setUploadingFile(false);
+    }
   };
 
   const getStatusColor = (status) => {
@@ -1083,6 +1141,15 @@ const TaskItem = ({ task, moduleId, onStatusUpdate, userRole }) => {
       case 'in_progress': return 'bg-yellow-100 text-yellow-800';
       case 'pending': return 'bg-orange-100 text-orange-800';
       case 'yet_to_start': return 'bg-gray-100 text-gray-800';
+      default: return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  const getVerificationColor = (status) => {
+    switch(status) {
+      case 'verified': return 'bg-green-100 text-green-800';
+      case 'rejected': return 'bg-red-100 text-red-800';
+      case 'pending': return 'bg-yellow-100 text-yellow-800';
       default: return 'bg-gray-100 text-gray-800';
     }
   };
@@ -1096,22 +1163,72 @@ const TaskItem = ({ task, moduleId, onStatusUpdate, userRole }) => {
           {task.remarks && (
             <p className="text-sm text-gray-500 mt-2 italic">Remarks: {task.remarks}</p>
           )}
+          
+          {/* Show comments if available */}
+          {task.comments && task.comments.length > 0 && (
+            <div className="mt-3 space-y-2">
+              <p className="text-xs font-medium text-gray-700">Comments:</p>
+              {task.comments.map((c, idx) => (
+                <div key={idx} className="bg-white rounded p-2 text-xs">
+                  <p className="text-gray-600">{c.text}</p>
+                  <p className="text-gray-400 text-xs mt-1">- {c.created_by_name}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         <div className="ml-4 flex flex-col items-end space-y-2">
           <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(task.status)}`}>
             {task.status.replace('_', ' ')}
           </span>
-          {userRole === 'implementation_engineer' && (
-            <button
-              onClick={() => setShowUpdateForm(!showUpdateForm)}
-              className="text-xs text-indigo-600 hover:text-indigo-800"
-            >
-              Update Status
-            </button>
+          
+          {/* Verification Badge */}
+          {task.verification_status && (
+            <span className={`px-3 py-1 rounded-full text-xs font-medium ${getVerificationColor(task.verification_status)}`}>
+              {task.verification_status === 'pending' ? 'Not Verified' : task.verification_status}
+            </span>
           )}
+          
+          {/* Action Buttons */}
+          <div className="flex flex-col space-y-1">
+            {userRole === 'implementation_engineer' && (
+              <button
+                onClick={() => setShowUpdateForm(!showUpdateForm)}
+                className="text-xs text-indigo-600 hover:text-indigo-800"
+              >
+                Update Status
+              </button>
+            )}
+            
+            {userRole === 'client' && task.status === 'completed' && task.verification_status === 'pending' && (
+              <button
+                onClick={() => setShowVerifyForm(!showVerifyForm)}
+                className="text-xs text-green-600 hover:text-green-800"
+              >
+                Verify Task
+              </button>
+            )}
+            
+            <button
+              onClick={() => setShowCommentForm(!showCommentForm)}
+              className="text-xs text-blue-600 hover:text-blue-800"
+            >
+              Add Comment
+            </button>
+            
+            {userRole === 'client' && (
+              <button
+                onClick={() => setShowFileUpload(!showFileUpload)}
+                className="text-xs text-purple-600 hover:text-purple-800"
+              >
+                Upload File
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
+      {/* Status Update Form */}
       {showUpdateForm && userRole === 'implementation_engineer' && (
         <div className="mt-4 border-t border-gray-200 pt-4">
           <div className="space-y-3">
@@ -1152,6 +1269,102 @@ const TaskItem = ({ task, moduleId, onStatusUpdate, userRole }) => {
                 Cancel
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Verification Form */}
+      {showVerifyForm && userRole === 'client' && (
+        <div className="mt-4 border-t border-gray-200 pt-4">
+          <div className="space-y-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Verification Remarks</label>
+              <textarea
+                value={verificationRemarks}
+                onChange={(e) => setVerificationRemarks(e.target.value)}
+                rows="3"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                placeholder="Add remarks about verification..."
+              />
+            </div>
+            <div className="flex space-x-2">
+              <button
+                onClick={() => handleVerify('verified')}
+                className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 text-sm"
+              >
+                Approve
+              </button>
+              <button
+                onClick={() => handleVerify('rejected')}
+                className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 text-sm"
+              >
+                Reject
+              </button>
+              <button
+                onClick={() => setShowVerifyForm(false)}
+                className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 text-sm"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Comment Form */}
+      {showCommentForm && (
+        <div className="mt-4 border-t border-gray-200 pt-4">
+          <div className="space-y-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Add Comment</label>
+              <textarea
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                rows="2"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                placeholder="Write your comment..."
+              />
+            </div>
+            <div className="flex space-x-2">
+              <button
+                onClick={handleAddComment}
+                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm"
+              >
+                Add Comment
+              </button>
+              <button
+                onClick={() => setShowCommentForm(false)}
+                className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 text-sm"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* File Upload */}
+      {showFileUpload && userRole === 'client' && (
+        <div className="mt-4 border-t border-gray-200 pt-4">
+          <div className="space-y-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Upload File</label>
+              <input
+                type="file"
+                onChange={handleFileUpload}
+                accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.docx,.doc"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                disabled={uploadingFile}
+              />
+              <p className="text-xs text-gray-500 mt-1">Supported: PDF, Excel, Word, Images (JPG, PNG)</p>
+            </div>
+            {uploadingFile && <p className="text-sm text-gray-500">Uploading...</p>}
+            <button
+              onClick={() => setShowFileUpload(false)}
+              className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 text-sm"
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}
