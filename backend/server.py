@@ -792,6 +792,19 @@ async def upload_file(
         "message": f"{user['name']} uploaded {file.filename} for {project['school_name']}",
         "actor": user["name"], "created_at": now_iso(),
     })
+
+    # Notify watchers (consultant + heads), skip the uploader
+    ids = await watchers_of_project(project)
+    ids = [i for i in ids if i != user["id"]]
+    title_prefix = "New file from school" if user["role"] == "school" else "New file uploaded"
+    await notify(
+        ids, type="file_uploaded",
+        title=f"{title_prefix} · {project['school_name']}",
+        message=f"{user['name']} uploaded \"{file.filename}\"",
+        project_id=project_id, project_name=project["school_name"],
+        actor_id=user["id"], actor_name=user["name"],
+    )
+
     return doc
 
 

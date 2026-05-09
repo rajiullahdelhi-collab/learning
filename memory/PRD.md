@@ -33,6 +33,18 @@ Internal tool for school ERP company "EduNext" to manage end-to-end school onboa
 - **Project Detail tabs**: Active Stage · Data Collection · Modules Timeline · History · Notes · Stage Gantt · Expenses (hidden for school).
 - **Hardening**: file delete restricted to uploader or Head; consultant_id changes only via /assign endpoint; brute-force lockout.
 
+### Test Coverage (Iteration 3)
+- Backend: 23 base + 14 notification = 37 pytest cases — 100% pass.
+- Frontend: notification bell badge + dropdown + mark-read/all flows verified.
+- 0 console / page errors.
+
+## v3 (Feb 2026) — In-app Notifications
+- Per-user `notifications` collection with indexes on (user_id, created_at) and (user_id, read_at).
+- Endpoints: `GET /api/notifications`, `GET /api/notifications/unread-count`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all`.
+- Fan-out triggers wired into: assignment/re-assignment, stage complete, stage blocked (block only, not unblock), comment, file upload, file validate, expense status change.
+- Frontend bell shows orange badge with unread count (caps at 9+), dropdown shows time-ago, click navigates to project + auto-marks read, "Mark all read" bulk control.
+- Polls every 30s via `useNotifications` hook.
+
 ### Test Coverage (Iteration 2)
 - Backend: 23 pytest cases — 100% pass.
 - Frontend: full Playwright walkthrough across all 5 roles — 100% pass.
