@@ -1,0 +1,179 @@
+import React from "react";
+import { Outlet, NavLink, useNavigate } from "react-router-dom";
+import {
+  LayoutDashboard, FolderKanban, Plus, GitBranch, Users, Receipt, BarChart3,
+  Bell, Settings, ChevronRight,
+} from "lucide-react";
+import { useApp, useCurrentUser } from "@/context/AppContext";
+import { ROLES, ROLE_NAV } from "@/lib/constants";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Toaster } from "@/components/ui/sonner";
+
+const NAV_ITEMS = {
+  dashboard: { label: "Dashboard", icon: LayoutDashboard, to: "/" },
+  all_projects: { label: "All Projects", icon: FolderKanban, to: "/projects" },
+  my_projects: { label: "My Projects", icon: FolderKanban, to: "/my-projects" },
+  new_project: { label: "New Project", icon: Plus, to: "/projects/new" },
+  timeline: { label: "Timeline", icon: GitBranch, to: "/timeline" },
+  workload: { label: "Team Workload", icon: Users, to: "/workload" },
+  expenses: { label: "Expenses", icon: Receipt, to: "/expenses" },
+  reports: { label: "Reports", icon: BarChart3, to: "/reports" },
+};
+
+export default function Layout() {
+  const { state, dispatch } = useApp();
+  const navigate = useNavigate();
+  const allowed = ROLE_NAV[state.role] || [];
+  const user = useCurrentUser();
+  const recent = state.activity.slice(0, 5);
+
+  const onRoleChange = (val) => {
+    dispatch({ type: "SET_ROLE", role: val });
+    if (val === "school") navigate(`/projects/${state.currentSchoolProjectId}`);
+    else navigate("/");
+  };
+
+  return (
+    <div className="min-h-screen flex bg-[#FAFAFC]">
+      {/* Sidebar */}
+      <aside className="w-64 bg-white border-r border-zinc-200 hidden md:flex flex-col" data-testid="sidebar">
+        <div className="px-5 py-5 border-b border-zinc-200">
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-md bg-indigo-900 flex items-center justify-center">
+              <span className="text-white font-display font-black text-sm">E</span>
+            </div>
+            <div className="leading-tight">
+              <div className="font-display font-extrabold text-[15px] tracking-tight">EduNext</div>
+              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Implementation Tracker</div>
+            </div>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto scrollbar-thin">
+          {allowed.map((key) => {
+            const item = NAV_ITEMS[key];
+            if (!item) return null;
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={key}
+                to={item.to}
+                end={item.to === "/"}
+                data-testid={`nav-${key}`}
+                className={({ isActive }) =>
+                  `group flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                    isActive
+                      ? "bg-zinc-100 text-zinc-900 border-l-[3px] border-indigo-900 pl-[9px]"
+                      : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900"
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4" strokeWidth={1.75} />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        <div className="px-3 py-3 border-t border-zinc-200">
+          <button
+            data-testid="reset-data-btn"
+            onClick={() => {
+              if (window.confirm("Reset to seed data? This clears your local changes.")) {
+                dispatch({ type: "RESET_DATA" });
+                navigate("/");
+              }
+            }}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs font-semibold uppercase tracking-[0.1em] text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50"
+          >
+            <Settings className="h-3.5 w-3.5" />
+            Reset Demo Data
+          </button>
+        </div>
+      </aside>
+
+      {/* Main */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Topbar */}
+        <header className="h-16 bg-white border-b border-zinc-200 flex items-center justify-between px-5 sticky top-0 z-30" data-testid="topbar">
+          <div className="flex items-center gap-3">
+            <div className="md:hidden">
+              <div className="h-8 w-8 rounded-md bg-indigo-900 flex items-center justify-center">
+                <span className="text-white font-display font-black text-sm">E</span>
+              </div>
+            </div>
+            <div className="hidden sm:flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-zinc-500">
+              <span>EduNext</span>
+              <ChevronRight className="h-3 w-3" />
+              <span className="text-zinc-900">Operations Console</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {/* Notifications */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button data-testid="notifications-btn" className="relative h-9 w-9 rounded-md border border-zinc-200 hover:bg-zinc-50 flex items-center justify-center">
+                  <Bell className="h-4 w-4 text-zinc-700" strokeWidth={1.75} />
+                  <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-orange-600" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-80">
+                <DropdownMenuLabel className="text-xs uppercase tracking-[0.12em] text-zinc-500 font-semibold">Recent Activity</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {recent.map((a) => (
+                  <DropdownMenuItem key={a.id} className="flex flex-col items-start py-2.5">
+                    <span className="text-xs leading-snug">{a.message}</span>
+                    <span className="text-[10px] text-zinc-500 font-mono-data mt-1">{new Date(a.createdAt).toLocaleString("en-IN")}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {/* Role Switcher */}
+            <Select value={state.role} onValueChange={onRoleChange}>
+              <SelectTrigger className="w-[210px] h-9 border-zinc-200 rounded-md font-medium text-sm" data-testid="role-switcher-select">
+                <div className="flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-indigo-900" />
+                  <SelectValue />
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                {ROLES.map((r) => (
+                  <SelectItem key={r.id} value={r.id} data-testid={`role-option-${r.id}`}>
+                    <div className="flex flex-col">
+                      <span className="font-medium text-sm">{r.name}</span>
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* User */}
+            <div className="hidden md:flex items-center gap-2 px-2 py-1 border-l border-zinc-200 ml-1 pl-3">
+              <div className="h-8 w-8 rounded-md bg-zinc-900 text-white flex items-center justify-center font-display font-bold text-xs">
+                {(user?.name || "?").split(" ").map((n) => n[0]).slice(0, 2).join("")}
+              </div>
+              <div className="leading-tight">
+                <div className="text-xs font-semibold">{user?.name || "—"}</div>
+                <div className="text-[10px] text-zinc-500 uppercase tracking-[0.1em]">{ROLES.find((r) => r.id === state.role)?.short}</div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 min-w-0 px-5 md:px-8 py-6">
+          <Outlet />
+        </main>
+      </div>
+
+      <Toaster position="bottom-right" />
+    </div>
+  );
+}
