@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useApp } from "@/context/AppContext";
+import { useAuth } from "@/context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { formatDate, formatINR } from "@/lib/helpers";
 import { STAGES, EXPENSE_CATEGORIES, EXPENSE_STATUSES } from "@/lib/constants";
@@ -7,9 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search } from "lucide-react";
 import ExpenseDialog from "@/components/ExpenseDialog";
+import { projectsApi, apiError } from "@/lib/api";
+import { toast } from "sonner";
 
 export default function Expenses() {
-  const { state, dispatch } = useApp();
+  const { projects, consultants, refreshProjects } = useApp();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [consultantF, setConsultantF] = useState("all");
@@ -19,17 +23,17 @@ export default function Expenses() {
 
   const all = useMemo(() => {
     let rows = [];
-    state.projects.forEach((p) => {
-      (p.expenses || []).forEach((e) => rows.push({ ...e, projectName: p.schoolName, consultantId: p.consultantId, projectId: p.id }));
+    projects.forEach((p) => {
+      (p.expenses || []).forEach((e) => rows.push({ ...e, project_name: p.school_name, consultant_id: p.consultant_id, project_id: p.id }));
     });
-    if (state.role === "consultant") rows = rows.filter((r) => r.submittedBy === state.currentUserId);
-    if (q) rows = rows.filter((r) => `${r.projectName} ${r.billRef}`.toLowerCase().includes(q.toLowerCase()));
-    if (consultantF !== "all") rows = rows.filter((r) => r.consultantId === consultantF);
-    if (projectF !== "all") rows = rows.filter((r) => r.projectId === projectF);
+    if (user?.role === "consultant") rows = rows.filter((r) => r.submitted_by === user.id);
+    if (q) rows = rows.filter((r) => `${r.project_name} ${r.bill_ref}`.toLowerCase().includes(q.toLowerCase()));
+    if (consultantF !== "all") rows = rows.filter((r) => r.consultant_id === consultantF);
+    if (projectF !== "all") rows = rows.filter((r) => r.project_id === projectF);
     if (categoryF !== "all") rows = rows.filter((r) => r.category === categoryF);
     if (statusF !== "all") rows = rows.filter((r) => r.status === statusF);
     return rows.sort((a, b) => new Date(b.date) - new Date(a.date));
-  }, [state, q, consultantF, projectF, categoryF, statusF]);
+  }, [projects, q, consultantF, projectF, categoryF, statusF, user]);
 
   const totals = all.reduce((acc, e) => {
     acc.total += Number(e.amount);
@@ -39,9 +43,15 @@ export default function Expenses() {
     return acc;
   }, { total: 0, reimbursed: 0, pending: 0, approved: 0 });
 
-  const canApprove = state.role === "head";
+  const canApprove = user?.role === "head";
 
-  const update = (projectId, expenseId, status) => dispatch({ type: "UPDATE_EXPENSE", projectId, expenseId, patch: { status } });
+  const update = async (projectId, expenseId, status) => {
+    try {
+      await projectsApi.updateExpenseStatus(projectId, expenseId, status);
+      toast.success("Updated");
+      await refreshProjects();
+    } catch (e) { toast.error(apiError(e)); }
+  };
 
   return (
     <div className="space-y-5 max-w-[1400px] mx-auto">
@@ -50,10 +60,9 @@ export default function Expenses() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 mb-1">Finance · Reimbursements</p>
           <h1 className="font-display text-3xl font-extrabold tracking-tighter">Expense Tracker</h1>
         </div>
-        {state.role === "consultant" && <ExpenseDialog />}
+        {user?.role === "consultant" && <ExpenseDialog />}
       </div>
 
-      {/* Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-zinc-200 border border-zinc-200 rounded-md overflow-hidden">
         <Sum label="Total Submitted" value={formatINR(totals.total)} />
         <Sum label="Pending" value={formatINR(totals.pending)} accent="text-amber-700" />
@@ -61,18 +70,17 @@ export default function Expenses() {
         <Sum label="Reimbursed" value={formatINR(totals.reimbursed)} accent="text-emerald-700" />
       </div>
 
-      {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[180px] max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
           <Input className="pl-8 h-9" placeholder="Search project / bill ref…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="expense-search" />
         </div>
-        {state.role !== "consultant" && (
+        {user?.role !== "consultant" && (
           <Select value={consultantF} onValueChange={setConsultantF}>
             <SelectTrigger className="w-[170px] h-9" data-testid="filter-consultant"><SelectValue placeholder="Consultant" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Consultants</SelectItem>
-              {state.consultants.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              {consultants.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
             </SelectContent>
           </Select>
         )}
@@ -80,7 +88,7 @@ export default function Expenses() {
           <SelectTrigger className="w-[200px] h-9" data-testid="filter-project"><SelectValue placeholder="Project" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Projects</SelectItem>
-            {state.projects.map((p) => <SelectItem key={p.id} value={p.id}>{p.schoolName}</SelectItem>)}
+            {projects.map((p) => <SelectItem key={p.id} value={p.id}>{p.school_name}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={categoryF} onValueChange={setCategoryF}>
@@ -100,7 +108,6 @@ export default function Expenses() {
         <span className="ml-auto text-[11px] font-mono-data text-zinc-500">{all.length} entries</span>
       </div>
 
-      {/* Table */}
       <div className="bg-white border border-zinc-200 rounded-md overflow-hidden">
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-sm border-collapse">
@@ -112,34 +119,30 @@ export default function Expenses() {
             </thead>
             <tbody>
               {all.map((e) => {
-                const c = state.consultants.find((x) => x.id === e.submittedBy);
+                const c = consultants.find((x) => x.id === e.submitted_by);
                 return (
                   <tr key={e.id} className="border-b border-zinc-200 last:border-b-0 hover:bg-zinc-50">
                     <Td className="font-mono-data text-xs">{formatDate(e.date)}</Td>
-                    <Td>
-                      <button onClick={() => navigate(`/projects/${e.projectId}`)} className="text-left hover:text-indigo-900 font-medium">
-                        {e.projectName}
-                      </button>
-                    </Td>
-                    <Td className="text-zinc-600 text-xs">{STAGES.find((s) => s.id === e.stageId)?.name || "—"}</Td>
+                    <Td><button onClick={() => navigate(`/projects/${e.project_id}`)} className="text-left hover:text-indigo-900 font-medium">{e.project_name}</button></Td>
+                    <Td className="text-zinc-600 text-xs">{STAGES.find((s) => s.id === e.stage_id)?.name || "—"}</Td>
                     <Td>{e.category}</Td>
-                    <Td className="font-mono-data text-xs">{e.billRef || "—"}</Td>
-                    <Td className="text-xs">{c?.name || "—"}</Td>
+                    <Td className="font-mono-data text-xs">{e.bill_ref || "—"}</Td>
+                    <Td className="text-xs">{c?.name || e.submitted_by_name || "—"}</Td>
                     <Td className="font-mono-data font-semibold">{formatINR(e.amount)}</Td>
                     <Td><ExpStatus status={e.status} /></Td>
                     {canApprove && (
                       <Td>
                         <div className="flex gap-1 flex-wrap">
-                          <button data-testid={`global-approve-${e.id}`} onClick={() => update(e.projectId, e.id, "Approved")} className="text-[10px] uppercase font-semibold px-2 py-1 rounded border border-blue-200 text-blue-700 hover:bg-blue-50">Approve</button>
-                          <button data-testid={`global-reimburse-${e.id}`} onClick={() => update(e.projectId, e.id, "Reimbursed")} className="text-[10px] uppercase font-semibold px-2 py-1 rounded border border-emerald-200 text-emerald-700 hover:bg-emerald-50">Reimburse</button>
-                          <button data-testid={`global-reject-${e.id}`} onClick={() => update(e.projectId, e.id, "Rejected")} className="text-[10px] uppercase font-semibold px-2 py-1 rounded border border-red-200 text-red-700 hover:bg-red-50">Reject</button>
+                          <button data-testid={`global-approve-${e.id}`} onClick={() => update(e.project_id, e.id, "Approved")} className="text-[10px] uppercase font-semibold px-2 py-1 rounded border border-blue-200 text-blue-700 hover:bg-blue-50">Approve</button>
+                          <button data-testid={`global-reimburse-${e.id}`} onClick={() => update(e.project_id, e.id, "Reimbursed")} className="text-[10px] uppercase font-semibold px-2 py-1 rounded border border-emerald-200 text-emerald-700 hover:bg-emerald-50">Reimburse</button>
+                          <button data-testid={`global-reject-${e.id}`} onClick={() => update(e.project_id, e.id, "Rejected")} className="text-[10px] uppercase font-semibold px-2 py-1 rounded border border-red-200 text-red-700 hover:bg-red-50">Reject</button>
                         </div>
                       </Td>
                     )}
                   </tr>
                 );
               })}
-              {all.length === 0 && <tr><td colSpan={9} className="text-center py-12 text-sm text-zinc-500 italic">No expenses found.</td></tr>}
+              {all.length === 0 && <tr><td colSpan={9} className="text-center py-12 text-sm italic text-zinc-500">No expenses found.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -158,9 +161,9 @@ const Sum = ({ label, value, accent = "text-zinc-900" }) => (
 );
 const ExpStatus = ({ status }) => {
   const map = {
-    Pending:    "bg-amber-50 text-amber-700 border-amber-200",
-    Approved:   "bg-blue-50 text-blue-700 border-blue-200",
-    Rejected:   "bg-red-50 text-red-700 border-red-200",
+    Pending: "bg-amber-50 text-amber-700 border-amber-200",
+    Approved: "bg-blue-50 text-blue-700 border-blue-200",
+    Rejected: "bg-red-50 text-red-700 border-red-200",
     Reimbursed: "bg-emerald-50 text-emerald-700 border-emerald-200",
   };
   return <span className={`inline-flex text-[10px] px-2 py-0.5 font-semibold uppercase tracking-[0.08em] rounded border ${map[status] || map.Pending}`}>{status}</span>;

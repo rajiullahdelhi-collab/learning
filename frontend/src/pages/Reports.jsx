@@ -1,52 +1,47 @@
-import React, { useState } from "react";
+import React from "react";
 import { useApp } from "@/context/AppContext";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { computeProjectProgress, computeProjectStatus, formatDate, formatINR, daysBetween, downloadCSV } from "@/lib/helpers";
+import { computeProjectProgress, computeProjectStatus, formatDate, daysBetween, downloadCSV } from "@/lib/helpers";
 import { STAGES, PROJECT_STATUS_META } from "@/lib/constants";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Reports() {
-  const { state } = useApp();
+  const { projects, consultants } = useApp();
 
-  const projectRows = state.projects.map((p) => {
-    const c = state.consultants.find((x) => x.id === p.consultantId);
+  const projectRows = projects.map((p) => {
+    const c = consultants.find((x) => x.id === p.consultant_id);
     return {
-      project_id: p.id,
-      school: p.schoolName,
-      city: p.city,
-      consultant: c?.name || "Unassigned",
-      priority: p.priority,
+      project_id: p.id, school: p.school_name, city: p.city,
+      consultant: c?.name || "Unassigned", priority: p.priority,
       status: PROJECT_STATUS_META[computeProjectStatus(p)]?.label,
       progress_pct: computeProjectProgress(p),
       stages_completed: p.stages.filter((s) => s.status === "completed").length,
       total_stages: p.stages.length,
-      contract_value_inr: p.contractValue,
-      go_live_date: formatDate(p.goLiveDate),
-      days_to_golive: daysBetween(new Date(), p.goLiveDate),
-      created_at: formatDate(p.createdAt),
+      contract_value_inr: p.contract_value,
+      go_live_date: formatDate(p.go_live_date),
+      days_to_golive: daysBetween(new Date(), p.go_live_date),
+      created_at: formatDate(p.created_at),
     };
   });
 
-  const consultantRows = state.consultants.map((c) => {
-    const projects = state.projects.filter((p) => p.consultantId === c.id);
-    const completed = projects.filter((p) => computeProjectStatus(p) === "completed");
+  const consultantRows = consultants.map((c) => {
+    const proj = projects.filter((p) => p.consultant_id === c.id);
+    const completed = proj.filter((p) => computeProjectStatus(p) === "completed");
     const onTime = completed.filter((p) => {
       const last = p.stages.find((s) => s.id === "school_signoff");
-      return last?.completedAt && new Date(last.completedAt) <= new Date(p.goLiveDate);
+      return last?.completed_at && new Date(last.completed_at) <= new Date(p.go_live_date);
     });
-    const ratings = projects.flatMap((p) => {
+    const ratings = proj.flatMap((p) => {
       const so = p.stages.find((s) => s.id === "school_signoff");
       return so?.data?.rating ? [Number(so.data.rating)] : [];
     });
     const avgRating = ratings.length ? (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1) : "—";
-    const avgProgress = projects.length ? Math.round(projects.reduce((a, p) => a + computeProjectProgress(p), 0) / projects.length) : 0;
+    const avgProgress = proj.length ? Math.round(proj.reduce((a, p) => a + computeProjectProgress(p), 0) / proj.length) : 0;
     return {
-      consultant: c.name,
-      city: c.city,
-      total_projects: projects.length,
-      completed_projects: completed.length,
+      consultant: c.name, city: c.city, active: c.active ? "Yes" : "No",
+      total_projects: proj.length, completed_projects: completed.length,
       avg_progress_pct: avgProgress,
       on_time_pct: completed.length ? Math.round((onTime.length / completed.length) * 100) : 0,
       avg_school_rating: avgRating,
@@ -54,38 +49,32 @@ export default function Reports() {
   });
 
   const expenseRows = [];
-  state.projects.forEach((p) => {
+  projects.forEach((p) => {
     (p.expenses || []).forEach((e) => {
-      const c = state.consultants.find((x) => x.id === e.submittedBy);
+      const c = consultants.find((x) => x.id === e.submitted_by);
       expenseRows.push({
-        project: p.schoolName,
-        consultant: c?.name || "—",
-        category: e.category,
-        amount_inr: e.amount,
-        date: formatDate(e.date),
-        bill_ref: e.billRef,
-        status: e.status,
-        stage: STAGES.find((s) => s.id === e.stageId)?.name,
+        project: p.school_name, consultant: c?.name || e.submitted_by_name || "—",
+        category: e.category, amount_inr: e.amount, date: formatDate(e.date),
+        bill_ref: e.bill_ref, status: e.status,
+        stage: STAGES.find((s) => s.id === e.stage_id)?.name,
       });
     });
   });
 
   const feedbackRows = [];
-  state.projects.forEach((p) => {
+  projects.forEach((p) => {
     const so = p.stages.find((s) => s.id === "school_signoff");
     if (so?.data?.rating || so?.data?.feedback) {
       feedbackRows.push({
-        project: p.schoolName,
-        signee: so.data.signeeName || "—",
-        designation: so.data.designation || "—",
-        rating: so.data.rating || "—",
+        project: p.school_name, signee: so.data.signee_name || "—",
+        designation: so.data.designation || "—", rating: so.data.rating || "—",
         feedback: so.data.feedback || "—",
         date: so.data.date ? formatDate(so.data.date) : "—",
       });
     }
     (p.stages.find((s) => s.id === "onsite_execution")?.data?.logs || []).forEach((log) => {
       if (log.feedback) feedbackRows.push({
-        project: p.schoolName, signee: "Daily log", designation: "—",
+        project: p.school_name, signee: "Daily log", designation: "—",
         rating: "—", feedback: log.feedback, date: formatDate(log.date),
       });
     });
@@ -112,24 +101,16 @@ export default function Reports() {
           <TabsTrigger data-testid="rt-feedback" value="feedback" className="text-xs px-4 py-2 data-[state=active]:bg-zinc-900 data-[state=active]:text-white">School Feedback</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="projects" className="mt-4">
-          <ReportSection rows={projectRows} onExport={exportFn("project_summary.csv", projectRows)} testid="export-projects" />
-        </TabsContent>
-        <TabsContent value="consultant" className="mt-4">
-          <ReportSection rows={consultantRows} onExport={exportFn("consultant_performance.csv", consultantRows)} testid="export-consultants" />
-        </TabsContent>
-        <TabsContent value="expense" className="mt-4">
-          <ReportSection rows={expenseRows} onExport={exportFn("expense_report.csv", expenseRows)} testid="export-expenses" />
-        </TabsContent>
-        <TabsContent value="feedback" className="mt-4">
-          <ReportSection rows={feedbackRows} onExport={exportFn("school_feedback.csv", feedbackRows)} testid="export-feedback" />
-        </TabsContent>
+        <TabsContent value="projects" className="mt-4"><Section rows={projectRows} onExport={exportFn("project_summary.csv", projectRows)} testid="export-projects" /></TabsContent>
+        <TabsContent value="consultant" className="mt-4"><Section rows={consultantRows} onExport={exportFn("consultant_performance.csv", consultantRows)} testid="export-consultants" /></TabsContent>
+        <TabsContent value="expense" className="mt-4"><Section rows={expenseRows} onExport={exportFn("expense_report.csv", expenseRows)} testid="export-expenses" /></TabsContent>
+        <TabsContent value="feedback" className="mt-4"><Section rows={feedbackRows} onExport={exportFn("school_feedback.csv", feedbackRows)} testid="export-feedback" /></TabsContent>
       </Tabs>
     </div>
   );
 }
 
-function ReportSection({ rows, onExport, testid }) {
+function Section({ rows, onExport, testid }) {
   if (!rows.length) {
     return (
       <div className="bg-white border border-zinc-200 rounded-md p-12 text-center">

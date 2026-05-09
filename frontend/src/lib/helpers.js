@@ -1,8 +1,5 @@
 import { STAGES, PHASES } from "./constants";
 
-export const uid = (prefix = "id") =>
-  `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-
 export const formatINR = (n) => {
   if (n == null || isNaN(n)) return "₹0";
   return "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 0 });
@@ -13,13 +10,6 @@ export const formatDate = (d) => {
   const date = typeof d === "string" ? new Date(d) : d;
   if (isNaN(date)) return "—";
   return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-};
-
-export const formatDateShort = (d) => {
-  if (!d) return "—";
-  const date = typeof d === "string" ? new Date(d) : d;
-  if (isNaN(date)) return "—";
-  return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 };
 
 export const daysBetween = (a, b) => {
@@ -35,7 +25,6 @@ export const computeProjectProgress = (project) => {
 
 export const getActiveStage = (project) => {
   if (!project?.stages) return null;
-  // first non-completed
   return project.stages.find((s) => s.status !== "completed") || project.stages[project.stages.length - 1];
 };
 
@@ -53,13 +42,18 @@ export const computeProjectStatus = (project) => {
   const progress = computeProjectProgress(project);
   if (progress === 100) return "completed";
   const today = new Date();
-  const goLive = new Date(project.goLiveDate);
+  const goLive = new Date(project.go_live_date);
   const blocked = project.stages.some((s) => s.status === "blocked");
   if (blocked) return "delayed";
   const daysToGoLive = daysBetween(today, goLive);
   if (daysToGoLive < 0 && progress < 100) return "delayed";
   if (daysToGoLive < 14 && progress < 70) return "at_risk";
   return "on_track";
+};
+
+export const phaseOf = (stageId) => {
+  const meta = STAGES.find((s) => s.id === stageId);
+  return PHASES.find((p) => p.id === meta?.phase);
 };
 
 export const downloadCSV = (filename, rows) => {
@@ -81,7 +75,9 @@ export const downloadCSV = (filename, rows) => {
   document.body.removeChild(link);
 };
 
-export const phaseOf = (stageId) => {
-  const meta = STAGES.find((s) => s.id === stageId);
-  return PHASES.find((p) => p.id === meta?.phase);
+export const formatBytes = (bytes) => {
+  if (!bytes) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };

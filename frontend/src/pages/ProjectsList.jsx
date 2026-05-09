@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { useApp } from "@/context/AppContext";
+import { useAuth } from "@/context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { computeProjectProgress, computeProjectStatus, formatDate, formatINR, getActiveStage } from "@/lib/helpers";
 import { ProjectStatusBadge, PriorityBadge } from "@/components/Badges";
@@ -9,21 +10,22 @@ import { Search } from "lucide-react";
 import NewProjectDialog from "@/components/NewProjectDialog";
 
 export default function ProjectsList({ scope = "all" }) {
-  const { state } = useApp();
+  const { projects, consultants } = useApp();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [statusF, setStatusF] = useState("all");
   const [priorityF, setPriorityF] = useState("all");
 
-  const projects = useMemo(() => {
-    let list = state.projects;
-    if (scope === "my" && state.role === "consultant") list = list.filter((p) => p.consultantId === state.currentUserId);
-    if (scope === "my" && state.role === "school") list = list.filter((p) => p.id === state.currentSchoolProjectId);
-    if (q) list = list.filter((p) => `${p.schoolName} ${p.city}`.toLowerCase().includes(q.toLowerCase()));
+  const isSchool = user?.role === "school";
+
+  const filtered = useMemo(() => {
+    let list = projects;
+    if (q) list = list.filter((p) => `${p.school_name} ${p.city}`.toLowerCase().includes(q.toLowerCase()));
     if (statusF !== "all") list = list.filter((p) => computeProjectStatus(p) === statusF);
     if (priorityF !== "all") list = list.filter((p) => p.priority === priorityF);
     return list;
-  }, [state, q, statusF, priorityF, scope]);
+  }, [projects, q, statusF, priorityF]);
 
   return (
     <div className="space-y-5 max-w-[1400px] mx-auto">
@@ -32,10 +34,9 @@ export default function ProjectsList({ scope = "all" }) {
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 mb-1">{scope === "my" ? "My Scope" : "Portfolio"}</p>
           <h1 className="font-display text-3xl font-extrabold tracking-tighter">{scope === "my" ? "My Projects" : "All Projects"}</h1>
         </div>
-        {state.role === "sales" && <NewProjectDialog />}
+        {user?.role === "sales" && <NewProjectDialog />}
       </div>
 
-      {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px] max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
@@ -60,28 +61,28 @@ export default function ProjectsList({ scope = "all" }) {
             <SelectItem value="low">Low</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-[11px] font-mono-data text-zinc-500 ml-auto">{projects.length} project{projects.length !== 1 ? "s" : ""}</span>
+        <span className="text-[11px] font-mono-data text-zinc-500 ml-auto">{filtered.length} project{filtered.length !== 1 ? "s" : ""}</span>
       </div>
 
-      {/* Table */}
       <div className="bg-white border border-zinc-200 rounded-md overflow-hidden">
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="bg-zinc-50 border-b border-zinc-200 text-[10px] uppercase tracking-[0.1em] text-zinc-500 font-semibold">
-                <Th>School</Th><Th>City</Th><Th>Stage</Th><Th>Consultant</Th><Th>Priority</Th><Th>Status</Th><Th>Progress</Th><Th>Go-Live</Th><Th>Value</Th>
+                <Th>School</Th><Th>City</Th><Th>Stage</Th><Th>Consultant</Th><Th>Priority</Th><Th>Status</Th><Th>Progress</Th><Th>Go-Live</Th>
+                {!isSchool && <Th>Value</Th>}
               </tr>
             </thead>
             <tbody>
-              {projects.map((p) => {
+              {filtered.map((p) => {
                 const active = getActiveStage(p);
-                const c = state.consultants.find((x) => x.id === p.consultantId);
+                const c = consultants.find((x) => x.id === p.consultant_id);
                 const status = computeProjectStatus(p);
                 const progress = computeProjectProgress(p);
                 return (
                   <tr key={p.id} onClick={() => navigate(`/projects/${p.id}`)} data-testid={`project-row-${p.id}`}
                     className="border-b border-zinc-200 last:border-b-0 hover:bg-zinc-50 cursor-pointer">
-                    <Td><span className="font-semibold text-zinc-900">{p.schoolName}</span></Td>
+                    <Td><span className="font-semibold text-zinc-900">{p.school_name}</span></Td>
                     <Td className="text-zinc-600">{p.city}</Td>
                     <Td className="text-zinc-700">{active?.name || "—"}</Td>
                     <Td className="text-zinc-600">{c?.name || <span className="italic text-zinc-400">Unassigned</span>}</Td>
@@ -95,13 +96,13 @@ export default function ProjectsList({ scope = "all" }) {
                         <span className="font-mono-data text-[11px] text-zinc-700">{progress}%</span>
                       </div>
                     </Td>
-                    <Td className="font-mono-data text-zinc-700 text-xs">{formatDate(p.goLiveDate)}</Td>
-                    <Td className="font-mono-data text-zinc-700 text-xs">{formatINR(p.contractValue)}</Td>
+                    <Td className="font-mono-data text-zinc-700 text-xs">{formatDate(p.go_live_date)}</Td>
+                    {!isSchool && <Td className="font-mono-data text-zinc-700 text-xs">{formatINR(p.contract_value)}</Td>}
                   </tr>
                 );
               })}
-              {projects.length === 0 && (
-                <tr><td colSpan={9} className="text-center py-12 text-sm text-zinc-500 italic">No projects match filters</td></tr>
+              {filtered.length === 0 && (
+                <tr><td colSpan={isSchool ? 8 : 9} className="text-center py-12 text-sm text-zinc-500 italic">No projects match filters</td></tr>
               )}
             </tbody>
           </table>

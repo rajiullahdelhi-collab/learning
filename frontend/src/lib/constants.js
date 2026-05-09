@@ -1,4 +1,4 @@
-// Stages, phases, roles, modules, categories — single source of truth
+// Stages, phases, role nav, expense categories — single source of truth (frontend)
 
 export const STAGES = [
   { id: "sales_handoff", name: "Sales Handoff", phase: "initiation" },
@@ -28,19 +28,21 @@ export const PHASES = [
   { id: "closure", name: "Closure", short: "05" },
 ];
 
-export const ROLES = [
-  { id: "sales", name: "Sales Team", short: "Sales" },
-  { id: "billing", name: "Billing Team", short: "Billing" },
-  { id: "head", name: "Implementation Head", short: "Head" },
-  { id: "consultant", name: "Implementation Consultant", short: "Consultant" },
-  { id: "school", name: "School Stakeholder", short: "School" },
-];
+export const ROLE_LABELS = {
+  sales: "Sales Team",
+  billing: "Billing Team",
+  head: "Implementation Head",
+  consultant: "Implementation Consultant",
+  school: "School Stakeholder",
+};
 
-export const ERP_MODULES = [
-  "Admissions", "Fees", "Academics", "Examinations", "Attendance",
-  "Library", "Transport", "HR & Payroll", "Timetable", "Parent Portal",
-  "Communication", "Reports & Analytics",
-];
+export const ROLE_NAV = {
+  sales:      ["dashboard", "all_projects", "new_project", "timeline", "reports"],
+  billing:    ["dashboard", "all_projects", "timeline", "reports"],
+  head:       ["dashboard", "all_projects", "timeline", "workload", "expenses", "reports", "settings"],
+  consultant: ["dashboard", "my_projects", "timeline", "expenses", "reports"],
+  school:     ["dashboard", "my_projects"],
+};
 
 export const PRIORITIES = [
   { id: "high", name: "High", dot: "bg-red-500" },
@@ -65,20 +67,13 @@ export const PROJECT_STATUS_META = {
 export const EXPENSE_CATEGORIES = ["Travel", "Hotel", "Food", "Misc"];
 export const EXPENSE_STATUSES = ["Pending", "Approved", "Rejected", "Reimbursed"];
 
-export const DATA_CHECKLIST_ITEMS = [
-  "Student Master Data", "Staff Master Data", "Class & Section Mapping",
-  "Subject Master", "Timetable Data", "Fee Structure", "Historical Attendance",
-  "Examination Records", "Library Catalogue", "Transport Routes",
+export const STAKEHOLDER_ROLES = [
+  "Principal", "Vice Principal", "Academic Head", "Operations Head",
+  "IT Lead", "Accounts Manager", "Admin", "Other",
 ];
 
-export const MIGRATION_MODULES = [
-  "Admissions", "Fees", "Academics", "HR & Payroll", "Timetable", "Library", "Transport",
-];
-
-export const ROLE_NAV = {
-  sales:      ["dashboard", "all_projects", "new_project", "timeline", "reports"],
-  billing:    ["dashboard", "all_projects", "timeline", "reports"],
-  head:       ["dashboard", "all_projects", "timeline", "workload", "expenses", "reports"],
-  consultant: ["dashboard", "my_projects", "timeline", "expenses", "reports"],
-  school:     ["dashboard", "my_projects"],
+export const VALIDATION_STATUS_META = {
+  pending:  { label: "Pending Review", bg: "bg-amber-50", text: "text-amber-700", border: "border-amber-200" },
+  valid:    { label: "Validated", bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200" },
+  rejected: { label: "Rejected", bg: "bg-red-50", text: "text-red-700", border: "border-red-200" },
 };

@@ -1,14 +1,12 @@
 import React from "react";
-import { Outlet, NavLink, useNavigate } from "react-router-dom";
+import { Outlet, NavLink, useNavigate, Navigate, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, FolderKanban, Plus, GitBranch, Users, Receipt, BarChart3,
-  Bell, Settings, ChevronRight,
+  Bell, ChevronRight, LogOut, Settings,
 } from "lucide-react";
-import { useApp, useCurrentUser } from "@/context/AppContext";
-import { ROLES, ROLE_NAV } from "@/lib/constants";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
+import { useAuth } from "@/context/AuthContext";
+import { useApp } from "@/context/AppContext";
+import { ROLE_LABELS, ROLE_NAV } from "@/lib/constants";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -16,32 +14,35 @@ import {
 import { Toaster } from "@/components/ui/sonner";
 
 const NAV_ITEMS = {
-  dashboard: { label: "Dashboard", icon: LayoutDashboard, to: "/" },
+  dashboard:    { label: "Dashboard", icon: LayoutDashboard, to: "/" },
   all_projects: { label: "All Projects", icon: FolderKanban, to: "/projects" },
-  my_projects: { label: "My Projects", icon: FolderKanban, to: "/my-projects" },
-  new_project: { label: "New Project", icon: Plus, to: "/projects/new" },
-  timeline: { label: "Timeline", icon: GitBranch, to: "/timeline" },
-  workload: { label: "Team Workload", icon: Users, to: "/workload" },
-  expenses: { label: "Expenses", icon: Receipt, to: "/expenses" },
-  reports: { label: "Reports", icon: BarChart3, to: "/reports" },
+  my_projects:  { label: "My Projects", icon: FolderKanban, to: "/my-projects" },
+  new_project:  { label: "New Project", icon: Plus, to: "/projects/new" },
+  timeline:     { label: "Timeline", icon: GitBranch, to: "/timeline" },
+  workload:     { label: "Team Workload", icon: Users, to: "/workload" },
+  expenses:     { label: "Expenses", icon: Receipt, to: "/expenses" },
+  reports:      { label: "Reports", icon: BarChart3, to: "/reports" },
+  settings:     { label: "Setup & Masters", icon: Settings, to: "/settings" },
 };
 
 export default function Layout() {
-  const { state, dispatch } = useApp();
+  const { user, checking, logout } = useAuth();
+  const { activity } = useApp();
   const navigate = useNavigate();
-  const allowed = ROLE_NAV[state.role] || [];
-  const user = useCurrentUser();
-  const recent = state.activity.slice(0, 5);
+  const location = useLocation();
 
-  const onRoleChange = (val) => {
-    dispatch({ type: "SET_ROLE", role: val });
-    if (val === "school") navigate(`/projects/${state.currentSchoolProjectId}`);
-    else navigate("/");
+  if (checking) return <div className="min-h-screen flex items-center justify-center text-sm text-zinc-500">Loading…</div>;
+  if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
+
+  const allowed = ROLE_NAV[user.role] || [];
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login", { replace: true });
   };
 
   return (
     <div className="min-h-screen flex bg-[#FAFAFC]">
-      {/* Sidebar */}
       <aside className="w-64 bg-white border-r border-zinc-200 hidden md:flex flex-col" data-testid="sidebar">
         <div className="px-5 py-5 border-b border-zinc-200">
           <div className="flex items-center gap-2.5">
@@ -83,24 +84,17 @@ export default function Layout() {
 
         <div className="px-3 py-3 border-t border-zinc-200">
           <button
-            data-testid="reset-data-btn"
-            onClick={() => {
-              if (window.confirm("Reset to seed data? This clears your local changes.")) {
-                dispatch({ type: "RESET_DATA" });
-                navigate("/");
-              }
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs font-semibold uppercase tracking-[0.1em] text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50"
+            data-testid="logout-btn"
+            onClick={handleLogout}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs font-semibold uppercase tracking-[0.1em] text-zinc-500 hover:text-red-700 hover:bg-red-50/40"
           >
-            <Settings className="h-3.5 w-3.5" />
-            Reset Demo Data
+            <LogOut className="h-3.5 w-3.5" />
+            Sign out
           </button>
         </div>
       </aside>
 
-      {/* Main */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Topbar */}
         <header className="h-16 bg-white border-b border-zinc-200 flex items-center justify-between px-5 sticky top-0 z-30" data-testid="topbar">
           <div className="flex items-center gap-3">
             <div className="md:hidden">
@@ -116,55 +110,50 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Notifications */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button data-testid="notifications-btn" className="relative h-9 w-9 rounded-md border border-zinc-200 hover:bg-zinc-50 flex items-center justify-center">
                   <Bell className="h-4 w-4 text-zinc-700" strokeWidth={1.75} />
-                  <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-orange-600" />
+                  {activity?.length > 0 && <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-orange-600" />}
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-80">
                 <DropdownMenuLabel className="text-xs uppercase tracking-[0.12em] text-zinc-500 font-semibold">Recent Activity</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {recent.map((a) => (
+                {(activity || []).slice(0, 5).map((a) => (
                   <DropdownMenuItem key={a.id} className="flex flex-col items-start py-2.5">
                     <span className="text-xs leading-snug">{a.message}</span>
-                    <span className="text-[10px] text-zinc-500 font-mono-data mt-1">{new Date(a.createdAt).toLocaleString("en-IN")}</span>
+                    <span className="text-[10px] text-zinc-500 font-mono-data mt-1">{new Date(a.created_at).toLocaleString("en-IN")}</span>
                   </DropdownMenuItem>
                 ))}
+                {(!activity || activity.length === 0) && <DropdownMenuItem className="text-xs text-zinc-500 italic">No activity yet</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Role Switcher */}
-            <Select value={state.role} onValueChange={onRoleChange}>
-              <SelectTrigger className="w-[210px] h-9 border-zinc-200 rounded-md font-medium text-sm" data-testid="role-switcher-select">
-                <div className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-indigo-900" />
-                  <SelectValue />
-                </div>
-              </SelectTrigger>
-              <SelectContent>
-                {ROLES.map((r) => (
-                  <SelectItem key={r.id} value={r.id} data-testid={`role-option-${r.id}`}>
-                    <div className="flex flex-col">
-                      <span className="font-medium text-sm">{r.name}</span>
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {/* User */}
-            <div className="hidden md:flex items-center gap-2 px-2 py-1 border-l border-zinc-200 ml-1 pl-3">
-              <div className="h-8 w-8 rounded-md bg-zinc-900 text-white flex items-center justify-center font-display font-bold text-xs">
-                {(user?.name || "?").split(" ").map((n) => n[0]).slice(0, 2).join("")}
-              </div>
-              <div className="leading-tight">
-                <div className="text-xs font-semibold">{user?.name || "—"}</div>
-                <div className="text-[10px] text-zinc-500 uppercase tracking-[0.1em]">{ROLES.find((r) => r.id === state.role)?.short}</div>
-              </div>
-            </div>
+            {/* User badge */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button data-testid="user-menu" className="flex items-center gap-2 px-2 py-1 border border-zinc-200 rounded-md hover:bg-zinc-50">
+                  <div className="h-7 w-7 rounded-md bg-zinc-900 text-white flex items-center justify-center font-display font-bold text-xs">
+                    {user.initials || user.name.split(" ").map((n) => n[0]).slice(0, 2).join("")}
+                  </div>
+                  <div className="leading-tight text-left hidden sm:block">
+                    <div className="text-xs font-semibold truncate max-w-[140px]">{user.name}</div>
+                    <div className="text-[10px] text-zinc-500 uppercase tracking-[0.1em]">{ROLE_LABELS[user.role]}</div>
+                  </div>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel>
+                  <div className="text-xs font-semibold">{user.name}</div>
+                  <div className="text-[10px] text-zinc-500 mt-0.5">{user.email}</div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={handleLogout} className="text-red-700 focus:text-red-700" data-testid="user-menu-logout">
+                  <LogOut className="h-3.5 w-3.5 mr-2" /> Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 

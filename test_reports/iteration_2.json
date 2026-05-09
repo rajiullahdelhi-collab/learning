@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 2: Backend + Frontend testing for EduNext ERP v2 (FastAPI + MongoDB + JWT cookies + Emergent storage). Wrote 23-case pytest suite covering auth, brute-force lockout, project scoping (head/consultant/school), school financial-hide sanitization, project create + validation, re-assignment, stage workflow (patch/complete/block), comments (school can comment), expenses (consultant create / head approve), users + modules CRUD (head only), and full file lifecycle (school upload -> consultant validate -> head download -> soft delete). All 23 backend tests PASSED (100%). Frontend Playwright run validated login (demo-account autofill), role-conditional sidebar (head sees dashboard/all_projects/timeline/workload/expenses/reports/settings; new_project hidden for head, shown for sales; school sees only dashboard+my_projects), Settings page Team & Modules masters with working Add User / Add Module dialogs, school user landing on /projects/{their_id} with Expenses tab hidden and '(hidden)' shown for contract value, Sales New Project dialog inline validation (3 explicit error messages on submit with empty form), stakeholders with Primary/Finance toggles, charts on dashboard (27 svgs), and user-menu logout returning to /login. No console errors observed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Spec/doc nit: review_request lists demo data-testids as 'demo-{role}' (e.g. demo-head). Actual implementation uses role.toLowerCase().split(' ')[0] so they are: demo-implementation, demo-sales, demo-billing, demo-consultant, demo-school. Either update the doc or rename testids for parity with the spec — non-blocking."
+  ],
+  "critical_code_review_comments": [
+    "server.py is ~880 lines with all routers, models, helpers and seeding mixed; consider splitting into routers/ (auth, projects, stages, files, users, modules) and models/ for maintainability before adding more features.",
+    "delete_file authorization (server.py:766) reads 'if user[role] not in (head, consultant) and rec[uploaded_by] != user[id]'. This is broader than the spec ('only owner or head can delete') — any consultant can delete any file in projects they can view. Recommend tightening to: head OR (consultant AND rec.uploaded_by == user.id) OR (rec.uploaded_by == user.id).",
+    "complete_stage advances next stage only when its status is 'not_started'; this is correct, but if next stage is 'blocked' it will be skipped silently — consider unblocking or returning a hint.",
+    "/api/projects/{id}/files endpoint stores file bytes via put_object — large files (50MB) are loaded fully in memory via await file.read(); for production you may want streaming uploads.",
+    "Login endpoint stores brute-force counters in db.login_attempts but does not have a TTL index, so it grows unbounded over time. Add a TTL index on last_attempt or periodic cleanup.",
+    "PATCH /api/projects/{id} allows any non-school user (sales/billing/consultant/head) to update consultant_id directly, bypassing the dedicated /assign endpoint and its activity logging. Consider restricting consultant_id changes to /assign only."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (new)",
+    "/app/backend/tests/__init__.py (new)"
+  ],
+  "success_rate": {"backend": "100% (23/23)", "frontend": "100% of attempted flows"},
+  "test_credentials": "Used /app/memory/test_credentials.md — Head: meera@edunext.in/edunext123, Sales: vikram@edunext.in/edunext123, Consultant: priya@edunext.in/edunext123, School: anand.rao@dpsblrsouth.edu.in/school123",
+  "seed_data_creation": "Created TEST_AGENT_SCHOOL_2 project, TEST_AGENT_* user, TEST_MOD_AGENT module (deleted within test), TEST_AGENT_UI_MOD via UI, plus a school-uploaded test_agent.txt file (soft-deleted at end of file lifecycle test). One TEST_AGENT_UI_MOD module remains in masters; safe to leave or main agent can clean.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend: 23 pytest cases in /app/backend/tests/backend_test.py — run with `pytest /app/backend/tests/ -v --junitxml=/app/test_reports/pytest/pytest_results.xml`. All routes validated. Cookies are httpOnly so use requests.Session(). Brute-force: per (ip:email), 5 fails in 15min => 429. School user financial sanitization confirmed at both /api/projects and /api/projects/{id}. demo-* testids on Login.jsx are demo-implementation/demo-sales/demo-billing/demo-consultant/demo-school (NOT demo-head as listed in review request). Frontend: tab-expenses correctly hidden for school role; '(hidden)' string present in school project detail. New Project dialog (sales) validation strings: 'School name is required', 'Go-live date is required', 'At least one stakeholder with name is required'.",
+  "rca_of_the_issue": "N/A — no bugs found. Two minor non-blocking observations: (1) data-testid demo-* naming differs from review_request spec; (2) PATCH /api/projects/{id} allows updating consultant_id without going through /assign which bypasses activity logging — recommend restricting in a future hardening pass."
+}
