@@ -1,0 +1,147 @@
+{
+  "theme_and_archetype": {
+    "domain": "Internal SaaS / EdTech ERP Analytics",
+    "theme": "LIGHT",
+    "archetype": "4 (Swiss & High-Contrast)",
+    "description": "Authoritative, clear, function-first, and highly structured. Optimizes for density, readability, and immediate operational clarity. Rejects decorative gradients in favor of structural precision and data hierarchy."
+  },
+  "typography": {
+    "strategy": "The Swiss Brutalist (Tech/Data variant)",
+    "fonts": {
+      "headings": {
+        "family": "'Cabinet Grotesk', sans-serif",
+        "weights": ["700", "800", "900"],
+        "usage": "H1, H2, Key Metric Numbers, Dashboard Titles"
+      },
+      "body": {
+        "family": "'IBM Plex Sans', sans-serif",
+        "weights": ["400", "500", "600"],
+        "usage": "Data tables, forms, labels, status text, and general UI"
+      }
+    },
+    "scales": {
+      "h1": "text-4xl tracking-tighter font-extrabold leading-tight",
+      "h2": "text-2xl tracking-tight font-bold leading-snug",
+      "h3": "text-lg font-semibold tracking-tight",
+      "metric_value": "text-5xl font-black tracking-tighter",
+      "body": "text-sm leading-relaxed",
+      "small_label": "text-xs font-semibold uppercase tracking-[0.1em]"
+    }
+  },
+  "colors": {
+    "background": {
+      "page": "#FAFAFC",
+      "surface": "#FFFFFF",
+      "surface_hover": "#F4F4F5"
+    },
+    "text": {
+      "primary": "#09090B",
+      "secondary": "#71717A",
+      "disabled": "#A1A1AA"
+    },
+    "brand_accents": {
+      "primary": "#312E81",
+      "primary_hover": "#3730A3",
+      "saffron_accent": "#EA580C"
+    },
+    "status": {
+      "grey": {
+        "bg": "#F4F4F5",
+        "text": "#52525B",
+        "border": "#E4E4E7",
+        "meaning": "Pending / Future Stage"
+      },
+      "blue": {
+        "bg": "#EFF6FF",
+        "text": "#1D4ED8",
+        "border": "#BFDBFE",
+        "meaning": "In Progress / Active Stage"
+      },
+      "green": {
+        "bg": "#F0FDF4",
+        "text": "#15803D",
+        "border": "#BBF7D0",
+        "meaning": "Completed / Sign-off"
+      },
+      "red": {
+        "bg": "#FEF2F2",
+        "text": "#B91C1C",
+        "border": "#FECACA",
+        "meaning": "Blocked / High Priority"
+      }
+    },
+    "borders": {
+      "subtle": "#E4E4E7",
+      "focus": "#312E81"
+    }
+  },
+  "layout_and_spacing": {
+    "grid_system": "The Control Room Grid",
+    "dashboard_grid": "grid-cols-1 md:grid-cols-4 gap-4",
+    "spacing_scale": "Use generous internal padding for independent containers (p-6) but tight spacing for data tables and list items (p-2, p-3) to maintain high data density.",
+    "borders_and_radius": "Max border radius of rounded-md (6px). Use flat backgrounds with 1px border-border for cards. Avoid soft drop shadows; prefer crisp 1px borders."
+  },
+  "ui_patterns": {
+    "complex_stepper_17_stages": {
+      "pattern_name": "Segmented Horizontal Rail (Phased Progress)",
+      "description": "Never display 17 steps in a single horizontal line (cognitive overload). Group them into 5 macro-phases.",
+      "phases": [
+        { "name": "Initiation", "steps": ["Sales Handoff", "Billing Approval", "Assignment"] },
+        { "name": "Planning", "steps": ["Project Planning", "Kick-off", "Plan Sharing"] },
+        { "name": "Data & Setup", "steps": ["Data Requirements", "Data Migration", "Data Verification"] },
+        { "name": "Execution", "steps": ["Travel Planning", "On-site Execution", "Tech Support Handover"] },
+        { "name": "Closure", "steps": ["Handover Meeting", "School Sign-off", "Certificate Issuance", "Handover Submission", "Expense Submission"] }
+      ],
+      "visual_execution": "Top of project detail page shows the 5 Phases as broad tabs with completion bars. The 'Active Stage Panel' below reveals the granular steps for the currently selected Phase."
+    },
+    "tables_and_workload": {
+      "style": "Grid Borders strategy. border-collapse, visible lines separating columns and rows. No alternating background colors (zebra striping). Instead, rely on solid 1px borders and strong typography hierarchy."
+    },
+    "gantt_chart": {
+      "style": "Simplified horizontal timeline with blocks. Use the status colors (grey/blue/green/red) to indicate phase blocks over a month/week grid."
+    }
+  },
+  "components": {
+    "buttons": "Square or rounded-md corners. Solid brand colors or subtle outlines. Hover states must change background and explicitly maintain text contrast.",
+    "badges": "Small, bold uppercase, subtle background tint, bold text (e.g., bg-blue-50 text-blue-700).",
+    "cards": "bg-white border border-neutral-200 shadow-none. No floating effects.",
+    "sidebar": "Fixed left sidebar. Clean, monochrome icons (lucide-react). Active state gets a left border highlight (border-l-4 border-indigo-900) and grey background."
+  },
+  "interactive_and_accessibility": {
+    "motion": "Minimalist. Snappy transitions for hovers (duration-150). Collapsible panels should smoothly expand (framer-motion).",
+    "testing_attributes": "CRITICAL: All interactive elements (buttons, links, inputs, tabs, phase selectors) MUST have a `data-testid` attribute in kebab-case."
+  },
+  "media": {
+    "empty_states": [
+      {
+        "url": "https://images.unsplash.com/photo-1776874713251-7fca7d6f5a9b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwxfHxhYnN0cmFjdCUyMGdlb21ldHJpYyUyMGNsZWFuJTIwZ3JleSUyMGxpbmVzJTIwd2hpdGUlMjBiYWNrZ3JvdW5kfGVufDB8fHx8MTc3ODMzMTg0Mnww&ixlib=rb-4.1.0&q=85",
+        "description": "Abstract clean curves for empty reports or empty workload states."
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1637625854255-d893202554f4?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwzfHxhYnN0cmFjdCUyMGdlb21ldHJpYyUyMGNsZWFuJTIwZ3JleSUyMGxpbmVzJTIwd2hpdGUlMjBiYWNrZ3JvdW5kfGVufDB8fHx8MTc3ODMzMTg0Mnww&ixlib=rb-4.1.0&q=85",
+        "description": "Minimalist vertical lines for empty project lists."
+      }
+    ],
+    "hero_banners": [
+      {
+        "url": "https://images.unsplash.com/photo-1722702883531-c94b7a2a8af8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwxfHxpbmRpYW4lMjBzY2hvb2wlMjBidWlsZGluZyUyMGNhbXB1cyUyMGFyY2hpdGVjdHVyZXxlbnwwfHx8fDE3NzgzMzE4Mzl8MA&ixlib=rb-4.1.0&q=85",
+        "description": "School building view for stakeholder dashboard header (use with heavy dark overlay bg-black/40 if placing white text over it)."
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1636913747874-b3f65cee1bdb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwyfHxpbmRpYW4lMjBzY2hvb2wlMjBidWlsZGluZyUyMGNhbXB1cyUyMGFyY2hpdGVjdHVyZXxlbnwwfHx8fDE3NzgzMzE4Mzl8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Large institutional building, good for login screen background or wide banners."
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Load Cabinet Grotesk and IBM Plex Sans via Google Fonts or Fontshare in index.css.",
+    "Implement the 17-stage project stepper as a 5-Phase macro tab system as defined in ui_patterns. Do NOT render 17 dots in a single horizontal line.",
+    "Global top bar must contain a 'Role Switcher' (Select dropdown) to easily toggle between Sales, Billing, Implementation Head, Consultant, and School Stakeholder views.",
+    "Ensure the dashboard uses standard Shadcn/Recharts for the bar and pie charts.",
+    "All functional tables must use 'Grid Borders' (border-collapse, visible cell outlines) rather than simple row dividers to reinforce the complex data structure.",
+    "Add `data-testid` to every button, link, and interactive panel. Example: `data-testid='role-switcher-select'`.",
+    "Use Lucide-React for all iconography.",
+    "Keep border-radius small (rounded-md max) to maintain the Swiss/Brutalist technical authority.",
+    "Do NOT use generic SaaS Purple. Stick strictly to the defined Indigo/Zinc/Saffron palette and the 4 Status colors."
+  ]
+}
