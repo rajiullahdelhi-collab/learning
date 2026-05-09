@@ -444,6 +444,8 @@ async def update_project(project_id: str, payload: ProjectPatch, user: dict = De
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     update = payload.model_dump(exclude_none=True)
+    # consultant_id changes must go through /assign endpoint (which logs activity & updates stages)
+    update.pop("consultant_id", None)
     if update:
         await db.projects.update_one({"id": project_id}, {"$set": update})
     fresh = await db.projects.find_one({"id": project_id}, {"_id": 0})
@@ -763,8 +765,9 @@ async def delete_file(file_id: str, user: dict = Depends(get_current_user)):
     rec = await db.files.find_one({"id": file_id, "is_deleted": False}, {"_id": 0})
     if not rec:
         raise HTTPException(status_code=404, detail="File not found")
-    if user["role"] not in ("head", "consultant") and rec["uploaded_by"] != user["id"]:
-        raise HTTPException(status_code=403, detail="Cannot delete another user's file")
+    # head can delete any; otherwise only the uploader can delete
+    if user["role"] != "head" and rec["uploaded_by"] != user["id"]:
+        raise HTTPException(status_code=403, detail="Only the uploader or Implementation Head can delete")
     await db.files.update_one({"id": file_id}, {"$set": {"is_deleted": True}})
     return {"ok": True}
 

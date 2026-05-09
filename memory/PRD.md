@@ -1,50 +1,54 @@
 # EduNext ERP Implementation Tracker — PRD
 
 ## Original Problem Statement
-Internal tool for school ERP company "EduNext" to manage end-to-end school onboarding projects. Single-page React app + Tailwind, no backend required. 5 role-based views, 17-stage project lifecycle, dashboards, timeline, workload, expenses, reports.
+Internal tool for school ERP company "EduNext" to manage end-to-end school onboarding projects. Single-page React app + Tailwind. 5 role-based views, 17-stage project lifecycle, dashboards, timeline, workload, expenses, reports.
 
-## Architecture
-- **Frontend only** — React 19 + react-router-dom + Tailwind + shadcn/ui + recharts + lucide-react.
-- **State**: React `useReducer` inside `AppContext`, persisted to `localStorage` (key `edunext_erp_tracker_v1`).
-- **Routing**: react-router with role-conditional nav (constants.ROLE_NAV).
-- **Design System**: Swiss/Brutalist — Cabinet Grotesk + IBM Plex Sans, indigo-900 primary, saffron accent, grey/blue/green/red status palette, 1px borders, max rounded-md.
-- **Stage system**: 17 stages → 5 macro-phases (Initiation, Planning, Data & Setup, Execution, Closure) rendered as a Phase Rail.
+## v2 (Feb 2026) — Backend, Auth, Masters, Stakeholders, Sub-modules, File uploads
 
-## Roles & Personas
-1. **Sales Team** — creates projects, hands off to Billing.
-2. **Billing Team** — validates POs, approves billing.
-3. **Implementation Head** — assigns consultants, approves expenses, monitors workload & reports.
-4. **Implementation Consultant** — executes assigned projects through 17 stages.
-5. **School Stakeholder** — read-only access to own project.
+### Architecture
+- **Backend**: FastAPI + MongoDB (Motor async driver), JWT via httpOnly cookies, bcrypt-hashed passwords, brute-force lockout (5 fails / 15 min).
+- **Object Storage**: Emergent built-in object storage (`integrations.emergentagent.com/objstore`), files referenced in MongoDB with soft-delete.
+- **Frontend**: React 19 + react-router + Tailwind + shadcn/ui + recharts + axios (withCredentials).
+- **State**: AuthContext + AppContext fetch from API; mutations call API + refresh.
+- **Design System**: Swiss/Brutalist — Cabinet Grotesk + IBM Plex Sans, indigo-900 primary, saffron accent, status palette grey/blue/green/red.
 
-## Core Requirements (Static)
-- Role switcher (top-right) toggles persona and visible nav.
-- 17-stage pipeline grouped into 5 macro phases on every project detail.
-- Projects: create, assign, complete stages, block, comment, document upload (simulated), expense submission.
-- Dashboard KPIs + bar chart (by stage) + donut (by consultant) + upcoming go-lives + activity feed.
-- Gantt-style Timeline view across all projects with monthly/weekly toggle.
-- Team Workload cards with capacity heatmap (low/medium/high).
-- Global Expense tracker with filters and inline approve/reject (Head only).
-- Reports module — 4 tabs with CSV export.
+### Roles & Logins (separate)
+1. **Sales** — creates projects, hands off to Billing.
+2. **Billing** — validates POs, approves billing.
+3. **Implementation Head** — assigns/re-assigns consultants, approves expenses, manages masters.
+4. **Implementation Consultant** — executes assigned projects, validates uploaded data files.
+5. **School Stakeholder** — read-only; can view status, milestones, comment, and **upload files** for data collection. **Cannot see** contract value or expenses.
 
-## What's Been Implemented (v1 — 2026-02-09)
-- Full 17-stage lifecycle with per-stage forms (PO, milestones, kickoff/MOM, data checklist, migration %, verification, travel legs, daily logs, sign-off rating, certificates, handover).
-- 5 dummy projects across stages (DPS Bangalore, Loyola Chennai, Vibgyor Pune, St. Xavier's Mumbai, KV Hyderabad) with realistic INR contract values, comments, expenses, documents.
-- All 5 role views with role-conditional sidebar.
-- Dashboard, All Projects (search + filters), My Projects, Project Detail (6 tabs), Timeline, Workload, Expenses (filters + Head approval), Reports (CSV export), New Project dialog, Expense dialog.
-- localStorage persistence + Reset Demo Data control.
-- Toasts for actions, modals for forms, sonner.
-- Testing agent: 18/18 scenarios pass, 0 console errors.
+### What's Been Implemented (v2)
+- **Auth**: JWT cookies, login/logout/me, brute force protection, /memory/test_credentials.md.
+- **Masters (Setup & Masters page, Head only)**:
+  - Team & Users — add/edit users, toggle active/inactive, role-specific seeding.
+  - Modules & Sub-modules — full CRUD, sub-module list per module.
+- **Multiple stakeholders per project** — primary toggle, financial-access toggle, role tag.
+- **Project re-assignment** — Head action via dialog; logs activity.
+- **Sub-module timeline** — sub-modules under each module with date range; "Modules Timeline" tab.
+- **Inline validation** — New Project form shows per-field errors.
+- **School role financial hide** — server-side: `contract_value=null`, `expenses=[]`, billing/expense stage data scrubbed; client-side: hides Expenses tab, shows "(hidden)" for INR.
+- **Module-wise Data Collection** — file upload (any file type, ≤50 MB) per module, with item tag. Consultants validate (valid/rejected with notes); soft delete; download protected by auth.
+- **Project Detail tabs**: Active Stage · Data Collection · Modules Timeline · History · Notes · Stage Gantt · Expenses (hidden for school).
+- **Hardening**: file delete restricted to uploader or Head; consultant_id changes only via /assign endpoint; brute-force lockout.
+
+### Test Coverage (Iteration 2)
+- Backend: 23 pytest cases — 100% pass.
+- Frontend: full Playwright walkthrough across all 5 roles — 100% pass.
+- 0 console / page errors.
 
 ## Backlog (P1 / P2)
-- **P1**: inline validation errors on New Project form fields; per-stage attachment preview; granular permissions per role on stage forms.
-- **P2**: split ActiveStagePanel.jsx per-stage forms into per-file modules; configurable phase definitions; multi-school stakeholder accounts; in-app notification center vs dropdown.
-- **P2**: real backend with auth + DB persistence + multi-tenant org support.
-- **P2**: deeper analytics (consultant utilization heatmap, cost-overrun reports, NPS trend).
+- **P1**: Email notifications on stage completion + assignment; per-stage attachment preview/thumbnail.
+- **P2**: Split server.py into `routers/` + `models/`; streaming uploads; TTL index on login_attempts.
+- **P2**: Consultant utilization heatmap; cost-overrun alerts; school NPS trend; configurable phase/stage definitions.
+- **P2**: Multi-tenant org support; OAuth (Google) for school stakeholders.
+- **P2**: Granular per-field stage permissions; bulk re-assignment.
 
 ## Key Files
-- `/app/frontend/src/context/AppContext.jsx` — state machine
-- `/app/frontend/src/lib/seed.js` — 5 dummy projects
-- `/app/frontend/src/lib/constants.js` — STAGES/PHASES/ROLES/ROLE_NAV
-- `/app/frontend/src/components/{Layout,PhaseRail,ActiveStagePanel,NewProjectDialog,ExpenseDialog,Badges}.jsx`
-- `/app/frontend/src/pages/{Dashboard,ProjectsList,ProjectDetail,Timeline,Workload,Expenses,Reports}.jsx`
+- Backend: `/app/backend/{server.py, auth_utils.py, storage_utils.py, seed_data.py, .env}`
+- Frontend lib: `/app/frontend/src/lib/{api.js, constants.js, helpers.js}`
+- Contexts: `/app/frontend/src/context/{AuthContext.jsx, AppContext.jsx}`
+- Components: `Layout, NewProjectDialog, ExpenseDialog, ReassignDialog, ActiveStagePanel, PhaseRail, DataCollectionPanel, StakeholdersPanel, Badges`
+- Pages: `Login, Dashboard, ProjectsList, ProjectDetail, NewProjectPage, Timeline, Workload, Expenses, Reports, Settings`
+- Tests: `/app/backend/tests/backend_test.py`, `/app/test_reports/iteration_*.json`
