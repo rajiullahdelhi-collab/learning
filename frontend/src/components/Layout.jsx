@@ -2,10 +2,11 @@ import React from "react";
 import { Outlet, NavLink, useNavigate, Navigate, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, FolderKanban, Plus, GitBranch, Users, Receipt, BarChart3,
-  Bell, ChevronRight, LogOut, Settings,
+  Bell, ChevronRight, LogOut, Settings, CheckCheck,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useApp } from "@/context/AppContext";
+import { useNotifications } from "@/hooks/useNotifications";
 import { ROLE_LABELS, ROLE_NAV } from "@/lib/constants";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -28,6 +29,7 @@ const NAV_ITEMS = {
 export default function Layout() {
   const { user, checking, logout } = useAuth();
   const { activity } = useApp();
+  const { items: notifications, unread, markRead, markAllRead } = useNotifications();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -114,19 +116,55 @@ export default function Layout() {
               <DropdownMenuTrigger asChild>
                 <button data-testid="notifications-btn" className="relative h-9 w-9 rounded-md border border-zinc-200 hover:bg-zinc-50 flex items-center justify-center">
                   <Bell className="h-4 w-4 text-zinc-700" strokeWidth={1.75} />
-                  {activity?.length > 0 && <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-orange-600" />}
+                  {unread > 0 && (
+                    <span data-testid="notifications-badge" className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-orange-600 text-white text-[10px] font-bold flex items-center justify-center">
+                      {unread > 9 ? "9+" : unread}
+                    </span>
+                  )}
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-80">
-                <DropdownMenuLabel className="text-xs uppercase tracking-[0.12em] text-zinc-500 font-semibold">Recent Activity</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                {(activity || []).slice(0, 5).map((a) => (
-                  <DropdownMenuItem key={a.id} className="flex flex-col items-start py-2.5">
-                    <span className="text-xs leading-snug">{a.message}</span>
-                    <span className="text-[10px] text-zinc-500 font-mono-data mt-1">{new Date(a.created_at).toLocaleString("en-IN")}</span>
-                  </DropdownMenuItem>
-                ))}
-                {(!activity || activity.length === 0) && <DropdownMenuItem className="text-xs text-zinc-500 italic">No activity yet</DropdownMenuItem>}
+              <DropdownMenuContent align="end" className="w-96 p-0 max-h-[480px] overflow-hidden flex flex-col">
+                <div className="flex items-center justify-between px-3 py-2.5 border-b border-zinc-200">
+                  <DropdownMenuLabel className="text-xs uppercase tracking-[0.12em] text-zinc-500 font-semibold p-0">Notifications</DropdownMenuLabel>
+                  {unread > 0 && (
+                    <button onClick={markAllRead} data-testid="mark-all-read"
+                      className="flex items-center gap-1 text-[10px] uppercase tracking-[0.08em] font-semibold text-indigo-900 hover:text-indigo-700">
+                      <CheckCheck className="h-3 w-3" /> Mark all read
+                    </button>
+                  )}
+                </div>
+                <div className="overflow-y-auto scrollbar-thin flex-1">
+                  {notifications.length === 0 ? (
+                    <div className="px-4 py-8 text-center">
+                      <Bell className="h-6 w-6 mx-auto text-zinc-300 mb-2" strokeWidth={1.5} />
+                      <p className="text-xs text-zinc-500 italic">No notifications yet</p>
+                      <p className="text-[10px] text-zinc-400 mt-1">You'll get pinged on assignments, stage updates, and comments.</p>
+                    </div>
+                  ) : notifications.map((n) => (
+                    <button key={n.id} data-testid={`notif-${n.id}`}
+                      onClick={() => {
+                        if (!n.read_at) markRead(n.id);
+                        if (n.project_id) navigate(`/projects/${n.project_id}`);
+                      }}
+                      className={`w-full text-left px-3 py-2.5 border-b border-zinc-100 last:border-b-0 hover:bg-zinc-50 transition-colors flex gap-2 ${!n.read_at ? "bg-orange-50/40" : ""}`}>
+                      {!n.read_at && <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-orange-600 shrink-0" />}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <p className={`text-xs font-semibold truncate ${!n.read_at ? "text-zinc-900" : "text-zinc-600"}`}>{n.title}</p>
+                          <span className="text-[9px] text-zinc-500 font-mono-data shrink-0">
+                            {timeAgo(n.created_at)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-600 mt-0.5 leading-snug line-clamp-2">{n.message}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                {(activity || []).length > 0 && (
+                  <div className="border-t border-zinc-200 px-3 py-2 bg-zinc-50">
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Last activity · {timeAgo(activity[0].created_at)}</p>
+                  </div>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
 
@@ -165,4 +203,19 @@ export default function Layout() {
       <Toaster position="bottom-right" />
     </div>
   );
+}
+
+
+function timeAgo(iso) {
+  if (!iso) return "—";
+  const diff = Math.max(0, Date.now() - new Date(iso).getTime());
+  const sec = Math.round(diff / 1000);
+  if (sec < 60) return `${sec}s ago`;
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const d = Math.round(hr / 24);
+  if (d < 7) return `${d}d ago`;
+  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 }

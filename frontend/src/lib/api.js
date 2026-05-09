@@ -84,3 +84,12 @@ export const modulesApi = {
 export const activityApi = {
   list: (limit = 20) => api.get("/activity", { params: { limit } }).then((r) => r.data),
 };
+
+// Notifications
+export const notificationsApi = {
+  list: (limit = 30, unread_only = false) =>
+    api.get("/notifications", { params: { limit, unread_only } }).then((r) => r.data),
+  unreadCount: () => api.get("/notifications/unread-count").then((r) => r.data.count),
+  markRead: (id) => api.post(`/notifications/${id}/read`).then((r) => r.data),
+  markAllRead: () => api.post("/notifications/read-all").then((r) => r.data),
+};

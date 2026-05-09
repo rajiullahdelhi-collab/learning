@@ -79,6 +79,45 @@ def require_roles(*roles):
     return checker
 
 
+# ---------- Notifications helper ----------
+async def notify(user_ids, *, type: str, title: str, message: str,
+                 project_id: str | None = None, project_name: str | None = None,
+                 actor_id: str | None = None, actor_name: str | None = None):
+    """Insert per-user notifications. user_ids: list[str] (deduped, falsy filtered)."""
+    user_ids = list({u for u in (user_ids or []) if u})
+    if not user_ids:
+        return
+    docs = [{
+        "id": gen_id(),
+        "user_id": uid,
+        "type": type,
+        "title": title,
+        "message": message,
+        "project_id": project_id,
+        "project_name": project_name,
+        "actor_id": actor_id,
+        "actor_name": actor_name,
+        "created_at": now_iso(),
+        "read_at": None,
+    } for uid in user_ids]
+    try:
+        await db.notifications.insert_many(docs)
+    except Exception as e:
+        logger.warning(f"notify insert failed: {e}")
+
+
+async def watchers_of_project(project: dict) -> list[str]:
+    """Returns user ids who should be notified about a project event:
+       consultant + all heads."""
+    ids = []
+    if project.get("consultant_id"):
+        ids.append(project["consultant_id"])
+    heads = await db.users.find({"role": "head", "active": True}, {"id": 1, "_id": 0}).to_list(50)
+    ids.extend([h["id"] for h in heads])
+    return ids
+
+
+
 def sanitize_for_school(project: dict) -> dict:
     """Strip financial details for school stakeholders."""
     p = dict(project)
@@ -487,6 +526,17 @@ async def assign_consultant(project_id: str, payload: AssignIn, user: dict = Dep
     msg = (f"{user['name']} {'reassigned' if is_reassignment else 'assigned'} "
            f"{project['school_name']} to {consultant['name']}")
     await db.activity.insert_one({"id": gen_id(), "message": msg, "actor": user["name"], "created_at": now_iso()})
+
+    # Notify the (newly) assigned consultant
+    await notify(
+        [payload.consultant_id],
+        type="assignment",
+        title=("Project re-assigned to you" if is_reassignment else "New project assigned"),
+        message=f"{user['name']} {'re-assigned' if is_reassignment else 'assigned'} {project['school_name']} ({payload.priority} priority)",
+        project_id=project_id, project_name=project["school_name"],
+        actor_id=user["id"], actor_name=user["name"],
+    )
+
     fresh = await db.projects.find_one({"id": project_id}, {"_id": 0})
     return fresh
 
@@ -536,6 +586,18 @@ async def complete_stage(project_id: str, stage_id: str, user: dict = Depends(ge
         "message": f"{user['name']} marked \"{stages[idx]['name']}\" complete on {project['school_name']}",
         "actor": user["name"], "created_at": now_iso(),
     })
+
+    # Notify watchers (heads + consultant), skip the actor
+    ids = await watchers_of_project(project)
+    ids = [i for i in ids if i != user["id"]]
+    await notify(
+        ids, type="stage_completed",
+        title=f"Stage completed: {stages[idx]['name']}",
+        message=f"{user['name']} marked \"{stages[idx]['name']}\" complete on {project['school_name']}",
+        project_id=project_id, project_name=project["school_name"],
+        actor_id=user["id"], actor_name=user["name"],
+    )
+
     return await db.projects.find_one({"id": project_id}, {"_id": 0})
 
 
@@ -547,12 +609,29 @@ async def toggle_block(project_id: str, stage_id: str, user: dict = Depends(get_
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     stages = []
+    blocked_now = False
+    stage_name = None
     for s in project["stages"]:
         if s["id"] == stage_id:
             new_status = "in_progress" if s["status"] == "blocked" else "blocked"
+            blocked_now = new_status == "blocked"
+            stage_name = s["name"]
             s = {**s, "status": new_status}
         stages.append(s)
     await db.projects.update_one({"id": project_id}, {"$set": {"stages": stages}})
+
+    # Notify on block (not on unblock)
+    if blocked_now and stage_name:
+        ids = await watchers_of_project(project)
+        ids = [i for i in ids if i != user["id"]]
+        await notify(
+            ids, type="stage_blocked",
+            title=f"Stage blocked: {stage_name}",
+            message=f"{user['name']} flagged \"{stage_name}\" as blocked on {project['school_name']}",
+            project_id=project_id, project_name=project["school_name"],
+            actor_id=user["id"], actor_name=user["name"],
+        )
+
     return await db.projects.find_one({"id": project_id}, {"_id": 0})
 
 
@@ -576,6 +655,17 @@ async def add_comment(project_id: str, payload: CommentIn, user: dict = Depends(
         "created_at": now_iso(),
     }
     await db.projects.update_one({"id": project_id}, {"$push": {"comments": comment}})
+
+    # Notify watchers + (if school commented) include heads; skip actor
+    ids = await watchers_of_project(project)
+    ids = [i for i in ids if i != user["id"]]
+    await notify(
+        ids, type="comment",
+        title=f"New note · {project['school_name']}",
+        message=f"{user['name']}: {payload.text[:120]}",
+        project_id=project_id, project_name=project["school_name"],
+        actor_id=user["id"], actor_name=user["name"],
+    )
     return comment
 
 
@@ -625,6 +715,19 @@ async def update_expense_status(project_id: str, expense_id: str, payload: Expen
     )
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Expense not found")
+
+    # Notify the submitter of the new status
+    project = await db.projects.find_one({"id": project_id}, {"_id": 0})
+    expense = next((e for e in (project.get("expenses") or []) if e["id"] == expense_id), None)
+    if expense and expense.get("submitted_by") and expense["submitted_by"] != _["id"]:
+        await notify(
+            [expense["submitted_by"]],
+            type="expense_status",
+            title=f"Expense {payload.status.lower()} · {project['school_name']}",
+            message=f"Your {expense.get('category','—')} expense of ₹{expense.get('amount',0):,.0f} was {payload.status.lower()}",
+            project_id=project_id, project_name=project["school_name"],
+            actor_id=_["id"], actor_name=_["name"],
+        )
     return {"ok": True, "status": payload.status}
 
 
@@ -757,6 +860,21 @@ async def validate_file(file_id: str, payload: FileValidationIn, user: dict = De
             "validated_at": now_iso(),
         }},
     )
+
+    # Notify the original uploader (skip if validating own upload)
+    if rec.get("uploaded_by") and rec["uploaded_by"] != user["id"]:
+        project = await db.projects.find_one({"id": rec["project_id"]}, {"_id": 0})
+        verb = {"valid": "approved", "rejected": "rejected", "pending": "set to pending"}[payload.validation_status]
+        await notify(
+            [rec["uploaded_by"]],
+            type="file_validated",
+            title=f"File {verb} · {project['school_name'] if project else ''}",
+            message=f"{user['name']} {verb} \"{rec['original_filename']}\"" + (f" — {payload.validation_notes}" if payload.validation_notes else ""),
+            project_id=rec["project_id"],
+            project_name=project["school_name"] if project else None,
+            actor_id=user["id"], actor_name=user["name"],
+        )
+
     return await db.files.find_one({"id": file_id}, {"_id": 0})
 
 
@@ -770,6 +888,43 @@ async def delete_file(file_id: str, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=403, detail="Only the uploader or Implementation Head can delete")
     await db.files.update_one({"id": file_id}, {"$set": {"is_deleted": True}})
     return {"ok": True}
+
+
+# ============ Notifications ============
+@api.get("/notifications")
+async def list_notifications(user: dict = Depends(get_current_user),
+                              limit: int = 30, unread_only: bool = False):
+    query = {"user_id": user["id"]}
+    if unread_only:
+        query["read_at"] = None
+    items = await db.notifications.find(query, {"_id": 0}).sort("created_at", -1).to_list(limit)
+    return items
+
+
+@api.get("/notifications/unread-count")
+async def unread_count(user: dict = Depends(get_current_user)):
+    n = await db.notifications.count_documents({"user_id": user["id"], "read_at": None})
+    return {"count": n}
+
+
+@api.post("/notifications/{notification_id}/read")
+async def mark_read(notification_id: str, user: dict = Depends(get_current_user)):
+    res = await db.notifications.update_one(
+        {"id": notification_id, "user_id": user["id"]},
+        {"$set": {"read_at": now_iso()}},
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    return {"ok": True}
+
+
+@api.post("/notifications/read-all")
+async def mark_all_read(user: dict = Depends(get_current_user)):
+    res = await db.notifications.update_many(
+        {"user_id": user["id"], "read_at": None},
+        {"$set": {"read_at": now_iso()}},
+    )
+    return {"ok": True, "updated": res.modified_count}
 
 
 # ============ Seeding ============
@@ -853,6 +1008,8 @@ async def on_startup():
         await db.users.create_index("role")
         await db.projects.create_index("consultant_id")
         await db.files.create_index([("project_id", 1), ("module_id", 1)])
+        await db.notifications.create_index([("user_id", 1), ("created_at", -1)])
+        await db.notifications.create_index([("user_id", 1), ("read_at", 1)])
     except Exception as e:
         logger.warning(f"Index creation warning: {e}")
     await seed_database()

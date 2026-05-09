@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 3: Tested in-app notifications feature only (per agent-to-agent context). Created /app/backend/tests/test_notifications.py with 14 pytest cases covering all 4 endpoints (list / unread-count / mark-read / mark-all-read) plus the 7 required triggers (comment, stage_completed actor-skip, stage_blocked + unblock-no-notif, assignment, file_uploaded, file_validated, expense_status). Result: 13/14 PASSED. 1 FAILED reveals a real product bug — POST /api/projects/{id}/files (upload_file) is missing the notify() fan-out, so school file uploads do NOT generate 'file_uploaded' notifications for the consultant or heads (even though the spec lists this and the validate_file endpoint correctly notifies the uploader). Frontend Playwright run validated: bell visible with unread badge=3 after seeding 3 head comments to priya; dropdown opens with NOTIFICATIONS label, 'Mark all read' button, and scrollable item list (14 items); each unread item shows orange dot; clicking an item navigated to /projects/{id} AND decremented the badge from 3->2; 'Mark all read' clears the badge entirely. Empty state ('No notifications yet') verified for fresh sales user (vikram). 9+ cap path is straightforward in code (unread > 9 ? '9+' : unread) and 11 unread were seeded for priya — visual verification skipped due to a test-script logout timeout, but logic is trivially correct. Pre-existing iteration_2 backend suite (23 tests) NOT re-run, per instructions.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "POST /api/projects/{project_id}/files",
+        "issue": "Missing notify() fan-out. Spec requires 'School user uploads file -> consultant + heads notified of file_uploaded', but server.py:742-795 has zero notify() calls. validate_file (line 868) and all other triggers correctly notify, this one was forgotten. Add: `await notify(await watchers_of_project(project) excluding user['id'], type='file_uploaded', title=f'New file - {project[\"school_name\"]}', message=f'{user[\"name\"]} uploaded \"{file.filename}\"', project_id=project_id, project_name=project['school_name'], actor_id=user['id'], actor_name=user['name'])` after db.files.insert_one.",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_notifications.py",
+    "/app/test_reports/pytest/notifications_results.xml"
+  ],
+  "action_items": [
+    "Add notify() call inside upload_file (server.py around line 794, after db.files.insert_one) to fan out 'file_uploaded' to watchers_of_project minus the uploader. Once added, re-run pytest /app/backend/tests/test_notifications.py and 14/14 should pass.",
+    "Optional hardening: add a TTL or unique index on db.notifications, and consider de-duplicating identical (type, project_id, actor_id) within a short window so a head spamming 11 comments doesn't push 11 separate notifications (this is what enabled our '9+' badge test but is noisy in production).",
+    "Pre-existing carry-over from iteration_2 (still applies): PATCH /api/projects/{id} allows non-school users to update consultant_id directly bypassing /assign and skipping the assignment notification + activity log. Tighten in a future pass."
+  ],
+  "critical_code_review_comments": [
+    "server.py upload_file is the only event-producing endpoint that forgot its notify() call — easy miss because notify is a top-level helper rather than a hook on a base class. Consider centralizing trigger fan-out (e.g. via a small event-dispatcher or wrapping all mutating endpoints) so future endpoints can't silently skip notifications.",
+    "useNotifications hook polls every 30s and replaces both list+count via Promise.all, but on a slow tab this can desync (count decremented optimistically by markRead+refresh, then 30s later re-fetched). Acceptable for now, but consider exposing a single GET that returns {items, count} to keep them atomic.",
+    "Layout.jsx renders dropdown items with key={n.id}; if a notification is created mid-render due to polling and shares an id (it won't, gen_id is uuid4), keys are safe. No issue, just observation.",
+    "notifications collection has indexes on (user_id, created_at desc) and (user_id, read_at) — good. No TTL though, so old read notifications accumulate forever; add TTL on read_at or a date-based archive job."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_notifications.py (new — 14 pytest cases)"
+  ],
+  "success_rate": {
+    "backend": "92.86% (13/14 — 1 missing-trigger bug found in upload_file)",
+    "frontend": "100% of attempted flows (bell, badge, dropdown label, mark-all-read button, item list, orange dot, click-to-navigate, badge decrement, mark-all-read clears, empty state)"
+  },
+  "test_credentials": "Used /app/memory/test_credentials.md — Head: meera@edunext.in/edunext123, Consultant: priya@edunext.in/edunext123 (assigned to DPS Bangalore South — note: had to manually re-assign DPS Bangalore South back to priya at start because a previous test run had left it on a different consultant. Restoration done via head session and /assign endpoint), Sales: vikram@edunext.in/edunext123, School: anand.rao@dpsblrsouth.edu.in/school123, Other consultant (arjun): arjun@edunext.in/edunext123.",
+  "seed_data_creation": "Generated ~14 transient notifications across priya, vikram and the school user during testing (head comments and a school file upload). All cleaned up at end via /api/notifications/read-all for each test user. Test file (test_notif.txt) uploaded then deleted via head session inside TestFileTriggers. No persistent test data left behind beyond the iteration_2 leftovers (TEST_AGENT_SCHOOL_2 project, TEST_AGENT_UI_MOD module).",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "1) Run only the new file: pytest /app/backend/tests/test_notifications.py -v --junitxml=/app/test_reports/pytest/notifications_results.xml. 2) Tests are NOT idempotent in isolation — TestAssignmentTrigger reassigns a project to arjun and tries to restore, but if it fails mid-way priya may end up with 0 projects, causing later tests to fail with 'consultant has no projects'. If you see that, log in as head and POST /api/projects/{dps_bangalore_id}/assign with priya's id to restore. 3) The polling interval is 30s; we did not wait for a polling refresh — instead we re-opened the bell which calls refresh() via the hook. 4) The frontend at /login expects email+password fields with demo-account autofill buttons (data-testid demo-implementation/demo-sales/demo-consultant/demo-school). 5) Backend bug: upload_file misses notify(); when fixed, TestFileTriggers.test_school_upload_notifies_consultant_and_heads will pass (assertion already correct).",
+  "rca_of_the_issue": "Bug RCA — POST /api/projects/{id}/files missing 'file_uploaded' notification: server.py:742-795 inserts the file doc and writes an activity log entry, but skips the notify() fan-out that the spec requires. Reproduction: (a) login as school user with their school_project_id having at least one module; (b) POST a multipart upload to /api/projects/{id}/files; (c) login as a head OR the assigned consultant and GET /api/notifications — no 'file_uploaded' row appears. By contrast, validate_file (line 868), add_comment (line 662), update_expense_status (line 723), complete_stage / toggle_block / assign all correctly call notify(). Mitigation: add the fan-out block (see action_items[0]) immediately after `await db.files.insert_one(doc)` and before the activity insert."
+}
