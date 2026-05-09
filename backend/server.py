@@ -416,20 +416,24 @@ async def create_project(payload: ProjectCreate, user: dict = Depends(require_ro
     if not payload.stakeholders:
         raise HTTPException(status_code=400, detail="At least one stakeholder is required")
 
-    # Resolve module objects
+    # Resolve module objects (batched)
     modules_doc = []
-    for mid in payload.module_ids:
-        m = await db.modules.find_one({"id": mid}, {"_id": 0})
-        if not m:
-            continue
-        modules_doc.append({
-            "module_id": m["id"],
-            "module_name": m["name"],
-            "start_date": None,
-            "end_date": None,
-            "sub_modules": [{"name": s["name"], "start_date": None, "end_date": None, "status": "not_started"}
-                            for s in m.get("sub_modules", [])],
-        })
+    if payload.module_ids:
+        masters = await db.modules.find({"id": {"$in": payload.module_ids}}, {"_id": 0}).to_list(200)
+        # preserve the order chosen by the user
+        by_id = {m["id"]: m for m in masters}
+        for mid in payload.module_ids:
+            m = by_id.get(mid)
+            if not m:
+                continue
+            modules_doc.append({
+                "module_id": m["id"],
+                "module_name": m["name"],
+                "start_date": None,
+                "end_date": None,
+                "sub_modules": [{"name": s["name"], "start_date": None, "end_date": None, "status": "not_started"}
+                                for s in m.get("sub_modules", [])],
+            })
 
     project = {
         "id": gen_id(),
